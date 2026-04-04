@@ -1,0 +1,595 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>UV-B Microalgae Simulation</title>
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+<link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet">
+<script src="https://cdn.plot.ly/plotly-2.35.0.min.js"></script>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+
+<!-- Header -->
+<nav class="navbar">
+  <div class="container-fluid px-3">
+    <span class="navbar-brand mb-0">
+      <i class="bi bi-brightness-high"></i> UV-B Microalgae Simulation
+    </span>
+    <div class="d-flex align-items-center gap-2">
+      <select id="presetSelect" class="form-select form-select-sm preset-select" onchange="applyPreset(this.value)">
+        <option value="">-- Quick Presets --</option>
+      </select>
+      <button class="btn btn-sm btn-outline-light" onclick="resetDefaults()" title="Reset to defaults">
+        <i class="bi bi-arrow-counterclockwise"></i> Reset
+      </button>
+    </div>
+  </div>
+</nav>
+
+<div class="app-container">
+  <!-- Sidebar -->
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-toggle d-md-none" onclick="toggleSidebar()">
+      <i class="bi bi-sliders"></i> Parameters
+    </div>
+
+    <div class="sidebar-content" id="sidebarContent">
+      <div id="paramAccordion" class="accordion"></div>
+
+      <div class="sidebar-actions">
+        <button class="btn btn-primary btn-run w-100" onclick="runSimulation()" id="btnRun">
+          <i class="bi bi-play-fill"></i> Run Simulation
+        </button>
+        <button class="btn btn-outline-info btn-compare w-100 mt-2" onclick="openCompare()" id="btnCompare">
+          <i class="bi bi-layout-split"></i> Compare Scenarios
+        </button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Main Content -->
+  <main class="main-content">
+    <!-- Loading overlay -->
+    <div class="loading-overlay" id="loadingOverlay">
+      <div class="spinner-border text-primary" role="status"></div>
+      <p class="mt-2 text-muted">Running simulation...</p>
+    </div>
+
+    <!-- Placeholder -->
+    <div id="placeholder" class="placeholder-msg">
+      <i class="bi bi-graph-up" style="font-size:3rem;opacity:0.3"></i>
+      <p class="mt-2 text-muted">Adjust parameters and click <strong>Run Simulation</strong> to see results.</p>
+    </div>
+
+    <!-- Results (hidden initially) -->
+    <div id="resultsContainer" style="display:none">
+      <!-- Summary Cards -->
+      <div class="row g-2 mb-3" id="summaryCards"></div>
+
+      <!-- Mode tabs -->
+      <ul class="nav nav-tabs mb-3" id="modeTabs">
+        <li class="nav-item">
+          <button class="nav-link active" data-mode="single" onclick="switchMode('single')">Single Run</button>
+        </li>
+        <li class="nav-item">
+          <button class="nav-link" data-mode="compare" onclick="switchMode('compare')" id="compareTab" style="display:none">Compare</button>
+        </li>
+      </ul>
+
+      <!-- Charts -->
+      <div class="chart-card"><div id="chartForcing"></div></div>
+      <div class="chart-card"><div id="chartPSII"></div></div>
+      <div class="chart-card"><div id="chartDNA"></div></div>
+      <div class="chart-card"><div id="chartBiomass"></div></div>
+      <div class="chart-card"><div id="chartCellular"></div></div>
+      <div class="chart-card"><div id="chartFTIR"></div></div>
+    </div>
+  </main>
+</div>
+
+<!-- Compare Modal -->
+<div class="modal fade" id="compareModal" tabindex="-1">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title"><i class="bi bi-layout-split"></i> Compare Scenarios</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <p class="text-muted small">Current slider values will be <strong>Scenario A</strong>. Choose a preset for <strong>Scenario B</strong>, or run with defaults.</p>
+        <label class="form-label">Scenario B Preset:</label>
+        <select id="compareBPreset" class="form-select">
+          <option value="default">Default / Standard</option>
+        </select>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-primary" onclick="runCompare()">
+          <i class="bi bi-play-fill"></i> Run Comparison
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Error Toast -->
+<div class="toast-container position-fixed bottom-0 end-0 p-3">
+  <div id="errorToast" class="toast align-items-center text-bg-danger" role="alert">
+    <div class="d-flex">
+      <div class="toast-body" id="errorMsg"></div>
+      <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast"></button>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+// ─── State ───
+let META = {};
+let DEFAULTS = {};
+let PRESETS = {};
+let currentMode = 'single';
+
+const GROUPS = {
+  environment: {label: 'Environmental Conditions', icon: 'bi-sun', open: true},
+  growth:      {label: 'Growth & Repair',          icon: 'bi-heart-pulse'},
+  damage:      {label: 'Damage Parameters',        icon: 'bi-radioactive'},
+  cellular:    {label: 'Cellular Dynamics',         icon: 'bi-hexagon'},
+};
+
+const CHART_LAYOUT = {
+  margin: {l: 60, r: 30, t: 40, b: 40},
+  paper_bgcolor: 'transparent',
+  plot_bgcolor: '#f8f9fa',
+  font: {family: 'Segoe UI, system-ui, sans-serif', size: 12},
+  xaxis: {gridcolor: '#dee2e6'},
+  yaxis: {gridcolor: '#dee2e6'},
+  legend: {orientation: 'h', y: -0.15},
+};
+
+// ─── Safe text helper ───
+function esc(val) {
+  const s = String(val);
+  const d = document.createElement('div');
+  d.textContent = s;
+  return d.textContent;
+}
+
+// ─── Safe DOM builder ───
+function el(tag, attrs, children) {
+  const node = document.createElement(tag);
+  if (attrs) {
+    for (const [k, v] of Object.entries(attrs)) {
+      if (k === 'className') node.className = v;
+      else if (k === 'style' && typeof v === 'object') Object.assign(node.style, v);
+      else if (k.startsWith('on')) node.addEventListener(k.slice(2), v);
+      else node.setAttribute(k, v);
+    }
+  }
+  if (children != null) {
+    if (typeof children === 'string') node.textContent = children;
+    else if (Array.isArray(children)) children.forEach(c => { if (c) node.appendChild(c); });
+    else node.appendChild(children);
+  }
+  return node;
+}
+
+// ─── Init ───
+async function init() {
+  const resp = await fetch('/api/meta');
+  const data = await resp.json();
+  META = data.params;
+  DEFAULTS = data.defaults;
+  PRESETS = data.presets;
+  buildSliders();
+  buildPresets();
+}
+
+function buildPresets() {
+  const sel = document.getElementById('presetSelect');
+  const cmp = document.getElementById('compareBPreset');
+  for (const [key, preset] of Object.entries(PRESETS)) {
+    const opt1 = el('option', {value: key}, esc(preset.label));
+    const opt2 = el('option', {value: key}, esc(preset.label));
+    sel.appendChild(opt1);
+    cmp.appendChild(opt2);
+  }
+}
+
+function buildSliders() {
+  const accordion = document.getElementById('paramAccordion');
+  accordion.replaceChildren();
+
+  for (const [groupKey, groupMeta] of Object.entries(GROUPS)) {
+    const params = Object.entries(META).filter(([_, m]) => m.group === groupKey);
+    if (params.length === 0) continue;
+
+    const isOpen = !!groupMeta.open;
+
+    // Build slider nodes for this group
+    const bodyDiv = el('div', {className: 'accordion-body p-2'});
+    for (const [key, meta] of params) {
+      bodyDiv.appendChild(buildSliderNode(key, meta, DEFAULTS[key], !!meta.log));
+    }
+
+    // Accordion item
+    const btnId = 'btn_' + groupKey;
+    const collapseId = 'grp_' + groupKey;
+
+    const btn = el('button', {
+      className: 'accordion-button' + (isOpen ? '' : ' collapsed'),
+      type: 'button',
+      'data-bs-toggle': 'collapse',
+      'data-bs-target': '#' + collapseId,
+      'aria-expanded': isOpen ? 'true' : 'false',
+    });
+    btn.appendChild(el('i', {className: groupMeta.icon + ' me-2'}));
+    btn.appendChild(document.createTextNode(' ' + groupMeta.label));
+
+    const header = el('h2', {className: 'accordion-header'}, [btn]);
+    const collapse = el('div', {id: collapseId, className: 'accordion-collapse collapse' + (isOpen ? ' show' : '')}, [bodyDiv]);
+    const item = el('div', {className: 'accordion-item'}, [header, collapse]);
+    accordion.appendChild(item);
+  }
+}
+
+function buildSliderNode(key, meta, val, isLog) {
+  const container = el('div', {className: 'param-group'});
+
+  const headerDiv = el('div', {className: 'param-header'});
+  headerDiv.appendChild(el('label', {className: 'param-label'}, esc(meta.label)));
+
+  const valueSpan = el('span', {className: 'param-value'});
+
+  if (isLog) {
+    const logMin = Math.log10(meta.min);
+    const logMax = Math.log10(meta.max);
+    const logVal = Math.log10(val);
+    const sliderPos = Math.round(((logVal - logMin) / (logMax - logMin)) * 1000);
+
+    const inp = el('input', {
+      type: 'text', className: 'param-input', id: 'inp_' + key,
+      value: String(val),
+      onchange: () => onLogInputChange(key),
+    });
+    const unitSpan = el('span', {className: 'param-unit'}, esc(meta.unit));
+    valueSpan.appendChild(inp);
+    valueSpan.appendChild(unitSpan);
+    headerDiv.appendChild(valueSpan);
+
+    const slider = el('input', {
+      type: 'range', className: 'form-range', id: 'sld_' + key,
+      min: '0', max: '1000', step: '1', value: String(sliderPos),
+      'data-log': 'true', 'data-logmin': String(logMin), 'data-logmax': String(logMax),
+      oninput: () => onLogSliderChange(key),
+    });
+
+    container.appendChild(headerDiv);
+    container.appendChild(slider);
+  } else {
+    const inp = el('input', {
+      type: 'number', className: 'param-input', id: 'inp_' + key,
+      value: String(val), min: String(meta.min), max: String(meta.max), step: String(meta.step),
+      onchange: () => onInputChange(key),
+    });
+    const unitSpan = el('span', {className: 'param-unit'}, esc(meta.unit));
+    valueSpan.appendChild(inp);
+    valueSpan.appendChild(unitSpan);
+    headerDiv.appendChild(valueSpan);
+
+    const slider = el('input', {
+      type: 'range', className: 'form-range', id: 'sld_' + key,
+      min: String(meta.min), max: String(meta.max), step: String(meta.step), value: String(val),
+      oninput: () => onSliderChange(key),
+    });
+
+    container.appendChild(headerDiv);
+    container.appendChild(slider);
+  }
+
+  return container;
+}
+
+// ─── Slider / Input sync ───
+function onSliderChange(key) {
+  const sld = document.getElementById('sld_' + key);
+  document.getElementById('inp_' + key).value = parseFloat(sld.value);
+}
+function onInputChange(key) {
+  const inp = document.getElementById('inp_' + key);
+  document.getElementById('sld_' + key).value = parseFloat(inp.value);
+}
+function onLogSliderChange(key) {
+  const sld = document.getElementById('sld_' + key);
+  const logMin = parseFloat(sld.dataset.logmin);
+  const logMax = parseFloat(sld.dataset.logmax);
+  const frac = parseInt(sld.value) / 1000;
+  const val = Math.pow(10, logMin + frac * (logMax - logMin));
+  document.getElementById('inp_' + key).value = val.toPrecision(4);
+}
+function onLogInputChange(key) {
+  const inp = document.getElementById('inp_' + key);
+  const sld = document.getElementById('sld_' + key);
+  const logMin = parseFloat(sld.dataset.logmin);
+  const logMax = parseFloat(sld.dataset.logmax);
+  const logVal = Math.log10(parseFloat(inp.value));
+  sld.value = Math.round(((logVal - logMin) / (logMax - logMin)) * 1000);
+}
+
+// ─── Collect params ───
+function collectParams() {
+  const params = {};
+  for (const key of Object.keys(META)) {
+    const inp = document.getElementById('inp_' + key);
+    if (inp) params[key] = parseFloat(inp.value);
+  }
+  return params;
+}
+
+// ─── Presets ───
+function applyPreset(key) {
+  if (!key) return;
+  for (const [pk, val] of Object.entries(DEFAULTS)) setParamValue(pk, val);
+  if (PRESETS[key] && PRESETS[key].params) {
+    for (const [pk, val] of Object.entries(PRESETS[key].params)) setParamValue(pk, val);
+  }
+  document.getElementById('presetSelect').value = '';
+}
+
+function resetDefaults() {
+  for (const [key, val] of Object.entries(DEFAULTS)) setParamValue(key, val);
+}
+
+function setParamValue(key, val) {
+  const inp = document.getElementById('inp_' + key);
+  const sld = document.getElementById('sld_' + key);
+  if (!inp || !sld) return;
+  inp.value = val;
+  if (sld.dataset.log === 'true') {
+    const logMin = parseFloat(sld.dataset.logmin);
+    const logMax = parseFloat(sld.dataset.logmax);
+    const logVal = Math.log10(val);
+    sld.value = Math.round(((logVal - logMin) / (logMax - logMin)) * 1000);
+  } else {
+    sld.value = val;
+  }
+}
+
+// ─── Simulation ───
+async function runSimulation() {
+  showLoading(true);
+  try {
+    const resp = await fetch('/api/simulate', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(collectParams())
+    });
+    const data = await resp.json();
+    if (data.error) { showError(data.error); return; }
+
+    currentMode = 'single';
+    document.getElementById('compareTab').style.display = 'none';
+    renderSingle(data);
+    document.getElementById('placeholder').style.display = 'none';
+    document.getElementById('resultsContainer').style.display = 'block';
+  } catch (e) {
+    showError('Network error: ' + e.message);
+  } finally {
+    showLoading(false);
+  }
+}
+
+function openCompare() {
+  new bootstrap.Modal(document.getElementById('compareModal')).show();
+}
+
+async function runCompare() {
+  bootstrap.Modal.getInstance(document.getElementById('compareModal')).hide();
+  showLoading(true);
+  try {
+    const paramsA = collectParams();
+    const presetKey = document.getElementById('compareBPreset').value;
+    const paramsB = {...DEFAULTS};
+    if (PRESETS[presetKey] && PRESETS[presetKey].params) {
+      Object.assign(paramsB, PRESETS[presetKey].params);
+    }
+
+    const resp = await fetch('/api/compare', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({scenario_a: paramsA, scenario_b: paramsB})
+    });
+    const data = await resp.json();
+    if (data.error) { showError(data.error); return; }
+
+    currentMode = 'compare';
+    document.getElementById('compareTab').style.display = 'block';
+    switchMode('compare');
+    renderCompare(data.scenario_a, data.scenario_b, 'Current Settings',
+                  PRESETS[presetKey] ? PRESETS[presetKey].label : 'Scenario B');
+    document.getElementById('placeholder').style.display = 'none';
+    document.getElementById('resultsContainer').style.display = 'block';
+  } catch (e) {
+    showError('Network error: ' + e.message);
+  } finally {
+    showLoading(false);
+  }
+}
+
+// ─── Chart Rendering ───
+function renderSingle(d) {
+  renderSummary(d.summary);
+
+  Plotly.react('chartForcing', [
+    {x: d.t, y: d.PAR, name: 'PAR (umol/m\u00b2/s)', line: {color: '#3b82f6'}},
+    {x: d.t, y: d.UVB, name: 'UV-B (W/m\u00b2)', yaxis: 'y2', line: {color: '#ef4444', dash: 'dash'}},
+  ], {...CHART_LAYOUT, title: 'Environmental Forcing',
+      yaxis: {...CHART_LAYOUT.yaxis, title: 'PAR'},
+      yaxis2: {title: 'UV-B', overlaying: 'y', side: 'right', gridcolor: '#dee2e6'}
+  }, {responsive: true});
+
+  Plotly.react('chartPSII', [
+    {x: d.t, y: d.P, name: 'PSII (P)', line: {color: '#a855f7'}},
+  ], {...CHART_LAYOUT, title: 'Photosynthetic Capacity',
+      yaxis: {...CHART_LAYOUT.yaxis, title: 'Functional PSII', range: [0, 1.05]}
+  }, {responsive: true});
+
+  Plotly.react('chartDNA', [
+    {x: d.t, y: d.D, name: 'DNA Damage (D)', line: {color: '#06b6d4'}},
+  ], {...CHART_LAYOUT, title: 'DNA Integrity',
+      yaxis: {...CHART_LAYOUT.yaxis, title: 'Damage Level'}
+  }, {responsive: true});
+
+  Plotly.react('chartBiomass', [
+    {x: d.t, y: d.B, name: 'Biomass (B)', line: {color: '#22c55e'}},
+  ], {...CHART_LAYOUT, title: 'Microalgae Growth',
+      yaxis: {...CHART_LAYOUT.yaxis, title: 'Biomass'}
+  }, {responsive: true});
+
+  Plotly.react('chartCellular', [
+    {x: d.t, y: d.C_prot, name: 'Proteins', line: {color: '#f97316'}},
+    {x: d.t, y: d.C_lip,  name: 'Lipids',   line: {color: '#eab308'}},
+    {x: d.t, y: d.C_carb, name: 'Carbohydrates', line: {color: '#14b8a6'}},
+  ], {...CHART_LAYOUT, title: 'Cellular Component Dynamics',
+      yaxis: {...CHART_LAYOUT.yaxis, title: 'Concentration'}
+  }, {responsive: true});
+
+  Plotly.react('chartFTIR', [
+    {x: d.ftir_wavenumbers, y: d.ftir_absorbance, name: 'FT-IR Spectrum', line: {color: '#6366f1'}},
+  ], {...CHART_LAYOUT, title: 'Predicted FT-IR Spectrum (Final State)',
+      xaxis: {...CHART_LAYOUT.xaxis, title: 'Wavenumber (cm\u207b\u00b9)', autorange: 'reversed'},
+      yaxis: {...CHART_LAYOUT.yaxis, title: 'Absorbance (a.u.)'}
+  }, {responsive: true});
+}
+
+function renderCompare(a, b, labelA, labelB) {
+  renderCompareSummary(a.summary, b.summary, labelA, labelB);
+
+  Plotly.react('chartForcing', [
+    {x: a.t, y: a.PAR, name: 'PAR - ' + labelA, line: {color: '#3b82f6'}},
+    {x: b.t, y: b.PAR, name: 'PAR - ' + labelB, line: {color: '#3b82f6', dash: 'dash'}},
+    {x: a.t, y: a.UVB, name: 'UV-B - ' + labelA, yaxis: 'y2', line: {color: '#ef4444'}},
+    {x: b.t, y: b.UVB, name: 'UV-B - ' + labelB, yaxis: 'y2', line: {color: '#ef4444', dash: 'dash'}},
+  ], {...CHART_LAYOUT, title: 'Environmental Forcing',
+      yaxis: {...CHART_LAYOUT.yaxis, title: 'PAR'},
+      yaxis2: {title: 'UV-B', overlaying: 'y', side: 'right'}
+  }, {responsive: true});
+
+  const mkTraces = (keyY, colorA, colorB) => [
+    {x: a.t, y: a[keyY], name: labelA, line: {color: colorA}},
+    {x: b.t, y: b[keyY], name: labelB, line: {color: colorB, dash: 'dash'}},
+  ];
+
+  Plotly.react('chartPSII', mkTraces('P', '#a855f7', '#c084fc'),
+    {...CHART_LAYOUT, title: 'Photosynthetic Capacity', yaxis: {...CHART_LAYOUT.yaxis, title: 'PSII', range: [0,1.05]}}
+  , {responsive: true});
+
+  Plotly.react('chartDNA', mkTraces('D', '#06b6d4', '#67e8f9'),
+    {...CHART_LAYOUT, title: 'DNA Integrity', yaxis: {...CHART_LAYOUT.yaxis, title: 'Damage'}}
+  , {responsive: true});
+
+  Plotly.react('chartBiomass', mkTraces('B', '#22c55e', '#86efac'),
+    {...CHART_LAYOUT, title: 'Microalgae Growth', yaxis: {...CHART_LAYOUT.yaxis, title: 'Biomass'}}
+  , {responsive: true});
+
+  Plotly.react('chartCellular', [
+    {x: a.t, y: a.C_prot, name: 'Protein - ' + labelA, line: {color: '#f97316'}},
+    {x: b.t, y: b.C_prot, name: 'Protein - ' + labelB, line: {color: '#f97316', dash: 'dash'}},
+    {x: a.t, y: a.C_lip,  name: 'Lipid - ' + labelA,   line: {color: '#eab308'}},
+    {x: b.t, y: b.C_lip,  name: 'Lipid - ' + labelB,   line: {color: '#eab308', dash: 'dash'}},
+    {x: a.t, y: a.C_carb, name: 'Carbs - ' + labelA,    line: {color: '#14b8a6'}},
+    {x: b.t, y: b.C_carb, name: 'Carbs - ' + labelB,    line: {color: '#14b8a6', dash: 'dash'}},
+  ], {...CHART_LAYOUT, title: 'Cellular Components', yaxis: {...CHART_LAYOUT.yaxis, title: 'Concentration'}}
+  , {responsive: true});
+
+  Plotly.react('chartFTIR', [
+    {x: a.ftir_wavenumbers, y: a.ftir_absorbance, name: labelA, line: {color: '#6366f1'}},
+    {x: b.ftir_wavenumbers, y: b.ftir_absorbance, name: labelB, line: {color: '#a5b4fc', dash: 'dash'}},
+  ], {...CHART_LAYOUT, title: 'FT-IR Comparison',
+      xaxis: {...CHART_LAYOUT.xaxis, title: 'Wavenumber (cm\u207b\u00b9)', autorange: 'reversed'},
+      yaxis: {...CHART_LAYOUT.yaxis, title: 'Absorbance'}
+  }, {responsive: true});
+}
+
+// ─── Summary Cards (safe DOM) ───
+function renderSummary(s) {
+  const container = document.getElementById('summaryCards');
+  container.replaceChildren();
+  const cards = [
+    {icon: 'bi-tree', label: 'Final Biomass',   val: s.final_biomass,   color: '#22c55e'},
+    {icon: 'bi-exclamation-triangle', label: 'Max DNA Damage', val: s.max_dna_damage, color: '#ef4444'},
+    {icon: 'bi-sun',   label: 'Min PSII',       val: s.min_psii,       color: '#a855f7'},
+    {icon: 'bi-droplet', label: 'Final Protein', val: s.final_protein,  color: '#f97316'},
+    {icon: 'bi-moisture', label: 'Final Lipid',  val: s.final_lipid,    color: '#eab308'},
+    {icon: 'bi-hexagon',  label: 'Final Carbs',  val: s.final_carb,     color: '#14b8a6'},
+  ];
+  for (const c of cards) {
+    const col = el('div', {className: 'col-6 col-lg-2'});
+    const card = el('div', {className: 'summary-card', style: {borderTop: '3px solid ' + c.color}});
+    card.appendChild(el('i', {className: 'bi ' + c.icon, style: {color: c.color}}));
+    card.appendChild(el('div', {className: 'summary-val'}, String(c.val)));
+    card.appendChild(el('div', {className: 'summary-label'}, c.label));
+    col.appendChild(card);
+    container.appendChild(col);
+  }
+}
+
+function renderCompareSummary(a, b, labelA, labelB) {
+  const container = document.getElementById('summaryCards');
+  container.replaceChildren();
+  const keys = [
+    {key: 'final_biomass',  label: 'Final Biomass',  icon: 'bi-tree',   color: '#22c55e'},
+    {key: 'max_dna_damage', label: 'Max DNA Damage', icon: 'bi-exclamation-triangle', color: '#ef4444'},
+    {key: 'min_psii',       label: 'Min PSII',       icon: 'bi-sun',    color: '#a855f7'},
+  ];
+  for (const k of keys) {
+    const diff = b[k.key] !== 0 ? (((a[k.key] - b[k.key]) / b[k.key]) * 100).toFixed(1) : 'N/A';
+    const col = el('div', {className: 'col-6 col-lg-4'});
+    const card = el('div', {className: 'summary-card', style: {borderTop: '3px solid ' + k.color}});
+    card.appendChild(el('i', {className: 'bi ' + k.icon, style: {color: k.color}}));
+    card.appendChild(el('div', {className: 'summary-label'}, k.label));
+
+    const rowA = el('div', {className: 'compare-row'});
+    rowA.appendChild(el('span', {className: 'text-muted small'}, 'A: '));
+    rowA.appendChild(el('strong', {}, String(a[k.key])));
+    card.appendChild(rowA);
+
+    const rowB = el('div', {className: 'compare-row'});
+    rowB.appendChild(el('span', {className: 'text-muted small'}, 'B: '));
+    rowB.appendChild(el('strong', {}, String(b[k.key])));
+    card.appendChild(rowB);
+
+    card.appendChild(el('div', {className: 'compare-diff'}, diff + '%'));
+    col.appendChild(card);
+    container.appendChild(col);
+  }
+}
+
+// ─── Helpers ───
+function showLoading(on) {
+  document.getElementById('loadingOverlay').style.display = on ? 'flex' : 'none';
+  document.getElementById('btnRun').disabled = on;
+}
+
+function showError(msg) {
+  document.getElementById('errorMsg').textContent = msg;
+  new bootstrap.Toast(document.getElementById('errorToast')).show();
+}
+
+function switchMode(mode) {
+  document.querySelectorAll('#modeTabs .nav-link').forEach(function(node) {
+    node.classList.toggle('active', node.dataset.mode === mode);
+  });
+  currentMode = mode;
+}
+
+function toggleSidebar() {
+  document.getElementById('sidebarContent').classList.toggle('show-mobile');
+}
+
+// Boot
+init();
+</script>
+</body>
+</html>
