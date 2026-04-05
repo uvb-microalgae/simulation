@@ -1,28 +1,77 @@
 import os
+import json
 import secrets
 import numpy as np
 from flask import Flask, render_template, request, jsonify, session, redirect, url_for
-from uvb_sim import UVBSimulation, FTIRGenerator
+from uvb_sim import UVBSimulation, FTIRGenerator, MassSpecGenerator
 
 app = Flask(__name__)
 app.secret_key = os.environ.get('FLASK_SECRET', secrets.token_hex(32))
 
-# Access password — set via HF Space secret or env var; fallback for local dev
 ACCESS_PASSWORD = os.environ.get('ACCESS_PASSWORD', '***REMOVED***')
 
-# Parameters exposed to the UI with metadata
+_DATA_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data')
+
+# ─── Thesis filter specifications ───
+FILTERS = {
+    "IF-280nm":  {"wavelength": 280, "type": "Interference Filter", "transmission": 1.0},
+    "IF-290nm":  {"wavelength": 290, "type": "Interference Filter", "transmission": 0.12},
+    "IF-300nm":  {"wavelength": 300, "type": "Interference Filter", "transmission": 0.06},
+    "IF-310nm":  {"wavelength": 310, "type": "Interference Filter", "transmission": 0.04},
+    "IF-320nm":  {"wavelength": 320, "type": "Interference Filter", "transmission": 0.01},
+    "IF-400nm":  {"wavelength": 400, "type": "Interference Filter", "transmission": 0.001},
+    "IF-420nm":  {"wavelength": 420, "type": "Interference Filter", "transmission": 0.001},
+    "WG-280nm":  {"wavelength": 280, "type": "Cut-off (Schott WG)", "transmission": 0.85},
+    "WG-295nm":  {"wavelength": 295, "type": "Cut-off (Schott WG)", "transmission": 0.08},
+    "WG-305nm":  {"wavelength": 305, "type": "Cut-off (Schott WG)", "transmission": 0.05},
+    "WG-315nm":  {"wavelength": 315, "type": "Cut-off (Schott WG)", "transmission": 0.02},
+    "WG-320nm":  {"wavelength": 320, "type": "Cut-off (Schott WG)", "transmission": 0.01},
+    "GG-400nm":  {"wavelength": 400, "type": "Cut-off (Schott GG)", "transmission": 0.001},
+    "GG-420nm":  {"wavelength": 420, "type": "Cut-off (Schott GG)", "transmission": 0.001},
+}
+
+EXPOSURE_TIMES = [
+    {"label": "Control (0 min)", "minutes": 0},
+    {"label": "15 minutes",      "minutes": 15},
+    {"label": "30 minutes",      "minutes": 30},
+    {"label": "1 hour",          "minutes": 60},
+    {"label": "4 hours",         "minutes": 240},
+    {"label": "8 hours",         "minutes": 480},
+    {"label": "16 hours",        "minutes": 960},
+    {"label": "24 hours",        "minutes": 1440},
+]
+
+# ─── Elsayed et al. (2015) paper scenario presets ───
+SAYED_PRESETS = [
+    {"label": "Elsayed Scenario 1: Standard WG280 (0.9 W/m\u00b2, 16h)",
+     "lamp_power": 0.9, "filter": "WG-280nm", "exposure_minutes": 960},
+    {"label": "Elsayed Scenario 2: Reduced Intensity (0.5 W/m\u00b2, 16h)",
+     "lamp_power": 0.5, "filter": "WG-280nm", "exposure_minutes": 960},
+    {"label": "Elsayed Scenario 3: Increased Intensity (1.5 W/m\u00b2, 16h)",
+     "lamp_power": 1.5, "filter": "WG-280nm", "exposure_minutes": 960},
+    {"label": "Elsayed Scenario 4: Short Exposure (0.9 W/m\u00b2, 4h)",
+     "lamp_power": 0.9, "filter": "WG-280nm", "exposure_minutes": 240},
+    {"label": "Elsayed Scenario 5: Extended Exposure (0.9 W/m\u00b2, 24h)",
+     "lamp_power": 0.9, "filter": "WG-280nm", "exposure_minutes": 1440},
+    {"label": "Elsayed Scenario 6: IF-290nm Wavelength (0.9 W/m\u00b2, 16h)",
+     "lamp_power": 0.9, "filter": "IF-290nm", "exposure_minutes": 960},
+    {"label": "Elsayed Scenario 7: Control - No UV (16h)",
+     "lamp_power": 0.0, "filter": "IF-280nm", "exposure_minutes": 960},
+]
+
+# ─── Advanced mode parameter metadata (unchanged) ───
 PARAM_META = {
-    'I_par_max':      {'label': 'Peak PAR',                  'unit': 'umol/m²/s', 'min': 50,    'max': 2000,  'step': 10,    'group': 'environment'},
-    'I_uvb_max':      {'label': 'Peak UV-B Irradiance',      'unit': 'W/m²',      'min': 0,     'max': 10,    'step': 0.1,   'group': 'environment'},
+    'I_par_max':      {'label': 'Peak PAR',                  'unit': 'umol/m\u00b2/s', 'min': 50,    'max': 2000,  'step': 10,    'group': 'environment'},
+    'I_uvb_max':      {'label': 'Peak UV-B Irradiance',      'unit': 'W/m\u00b2',      'min': 0,     'max': 10,    'step': 0.1,   'group': 'environment'},
     'day_length':     {'label': 'Day Length',                 'unit': 'hours',     'min': 4,     'max': 20,    'step': 1,     'group': 'environment'},
     'sim_days':       {'label': 'Simulation Duration',        'unit': 'days',      'min': 1,     'max': 14,    'step': 1,     'group': 'environment'},
-    'mu_max':         {'label': 'Max Growth Rate',            'unit': 'h⁻¹',      'min': 0.01,  'max': 0.2,   'step': 0.005, 'group': 'growth'},
-    'kr_p':           {'label': 'PSII Repair Rate',           'unit': 'h⁻¹',      'min': 0.05,  'max': 2.0,   'step': 0.05,  'group': 'growth'},
-    'kr_photo':       {'label': 'Photoreactivation Rate',     'unit': 'm²/umol',   'min': 0.0001,'max': 0.01,  'step': 0.0001,'group': 'growth', 'log': True},
-    'kr_dark':        {'label': 'Dark Repair Rate',           'unit': 'h⁻¹',      'min': 0.001, 'max': 0.1,   'step': 0.001, 'group': 'growth'},
-    'kd_par':         {'label': 'PSII Damage Rate (PAR)',     'unit': 'm²/umol',   'min': 1e-7,  'max': 1e-4,  'step': 1e-7,  'group': 'damage', 'log': True},
+    'mu_max':         {'label': 'Max Growth Rate',            'unit': 'h\u207b\u00b9',  'min': 0.01,  'max': 0.2,   'step': 0.005, 'group': 'growth'},
+    'kr_p':           {'label': 'PSII Repair Rate',           'unit': 'h\u207b\u00b9',  'min': 0.05,  'max': 2.0,   'step': 0.05,  'group': 'growth'},
+    'kr_photo':       {'label': 'Photoreactivation Rate',     'unit': 'm\u00b2/umol',   'min': 0.0001,'max': 0.01,  'step': 0.0001,'group': 'growth', 'log': True},
+    'kr_dark':        {'label': 'Dark Repair Rate',           'unit': 'h\u207b\u00b9',  'min': 0.001, 'max': 0.1,   'step': 0.001, 'group': 'growth'},
+    'kd_par':         {'label': 'PSII Damage Rate (PAR)',     'unit': 'm\u00b2/umol',   'min': 1e-7,  'max': 1e-4,  'step': 1e-7,  'group': 'damage', 'log': True},
     'alpha':          {'label': 'UV-B Enhancement Factor',    'unit': '',          'min': 100,   'max': 5000,  'step': 50,    'group': 'damage'},
-    'kd_dna':         {'label': 'DNA Damage Rate',            'unit': 'm²/W',     'min': 0.001, 'max': 0.05,  'step': 0.001, 'group': 'damage'},
+    'kd_dna':         {'label': 'DNA Damage Rate',            'unit': 'm\u00b2/W',     'min': 0.001, 'max': 0.05,  'step': 0.001, 'group': 'damage'},
     'beta':           {'label': 'DNA Damage Inhibition',      'unit': '',          'min': 0.1,   'max': 10.0,  'step': 0.1,   'group': 'damage'},
     'k_deg_prot_uv':  {'label': 'UV Protein Degradation',    'unit': '',          'min': 0.05,  'max': 2.0,   'step': 0.05,  'group': 'damage'},
     'k_syn_prot':     {'label': 'Protein Synthesis Rate',     'unit': '',          'min': 0.01,  'max': 0.5,   'step': 0.01,  'group': 'cellular'},
@@ -43,7 +92,6 @@ PRESETS = {
 
 
 def results_to_json(results, downsample=5):
-    """Convert simulation results to JSON-serializable dict, downsampled."""
     out = {}
     for k, v in results.items():
         if isinstance(v, np.ndarray):
@@ -54,13 +102,11 @@ def results_to_json(results, downsample=5):
 
 
 def get_defaults():
-    """Get default parameter values (only the UI-exposed ones)."""
     sim = UVBSimulation()
     return {k: sim.params[k] for k in PARAM_META}
 
 
 def require_auth(f):
-    """Decorator to require authentication on routes."""
     from functools import wraps
     @wraps(f)
     def decorated(*args, **kwargs):
@@ -71,6 +117,8 @@ def require_auth(f):
         return f(*args, **kwargs)
     return decorated
 
+
+# ─── Auth routes ───
 
 @app.route('/login', methods=['GET', 'POST'])
 def login():
@@ -96,10 +144,144 @@ def index():
     return render_template('index.html')
 
 
+# ─── Lab Experiment API ───
+
+@app.route('/api/experiment/meta')
+@require_auth
+def api_experiment_meta():
+    """Return filter specs, exposure times, and Elsayed presets."""
+    return jsonify({
+        'filters': FILTERS,
+        'exposure_times': EXPOSURE_TIMES,
+        'elsayed_presets': SAYED_PRESETS,
+    })
+
+
+@app.route('/api/real-ftir')
+@require_auth
+def api_real_ftir():
+    """Return real FTIR spectra from thesis experiments."""
+    path = os.path.join(_DATA_DIR, 'real_ftir_spectra.json')
+    if not os.path.exists(path):
+        return jsonify({'error': 'Real FTIR data not available'}), 404
+    with open(path) as f:
+        return jsonify(json.load(f))
+
+
+@app.route('/api/dose-response')
+@require_auth
+def api_dose_response():
+    """Return dose-response validation data from thesis."""
+    path = os.path.join(_DATA_DIR, 'dose_response_data.json')
+    if not os.path.exists(path):
+        return jsonify({'error': 'Dose-response data not available'}), 404
+    with open(path) as f:
+        return jsonify(json.load(f))
+
+
+@app.route('/api/experiment', methods=['POST'])
+@require_auth
+def api_experiment():
+    """Run a lab experiment: lamp power + filter + exposure time."""
+    try:
+        body = request.json or {}
+        lamp_power = float(body.get('lamp_power', 0.9))
+        filter_key = body.get('filter', 'IF-290nm')
+        exposure_minutes = float(body.get('exposure_minutes', 60))
+
+        if filter_key not in FILTERS:
+            return jsonify({'error': f'Unknown filter: {filter_key}'}), 400
+
+        filt = FILTERS[filter_key]
+        wavelength = filt['wavelength']
+        transmission = filt['transmission']
+        effective_power = lamp_power * transmission
+        duration_hours = exposure_minutes / 60.0
+        dose = effective_power * exposure_minutes * 60  # J/m² = W/m² × seconds
+
+        # Run simulation (use PAR=100 as ambient background)
+        if exposure_minutes == 0 or effective_power == 0:
+            # Control: no UV exposure
+            sim = UVBSimulation()
+            res = sim.run_short_term_exposure(max(duration_hours, 0.01), 100, 0, None)
+        else:
+            sim = UVBSimulation()
+            res = sim.run_short_term_exposure(duration_hours, 100, effective_power, wavelength)
+
+        # Generate FTIR (initial + final)
+        ftir_gen = FTIRGenerator()
+        ftir_initial = ftir_gen.generate_spectrum(
+            res['C_prot'][0], res['C_lip'][0], res['C_carb'][0]
+        )
+        ftir_final = ftir_gen.generate_spectrum(
+            res['C_prot'][-1], res['C_lip'][-1], res['C_carb'][-1]
+        )
+
+        # Generate Mass Spec (initial + final)
+        ms_gen = MassSpecGenerator()
+        ms_initial = ms_gen.generate_spectrum(
+            res['C_prot'][0], res['C_lip'][0], res['C_carb'][0]
+        )
+        ms_final = ms_gen.generate_spectrum(
+            res['C_prot'][-1], res['C_lip'][-1], res['C_carb'][-1]
+        )
+
+        # Downsample simulation data
+        ds = max(1, len(res['t']) // 300)
+
+        return jsonify({
+            'lamp_power': lamp_power,
+            'filter': filter_key,
+            'filter_info': filt,
+            'effective_power': round(effective_power, 6),
+            'exposure_minutes': exposure_minutes,
+            'dose': round(dose, 2),
+            'simulation': {
+                't': res['t'][::ds].tolist(),
+                'P': np.clip(res['P'], 0, 1)[::ds].tolist(),
+                'D': np.maximum(res['D'], 0)[::ds].tolist(),
+                'B': np.maximum(res['B'], 0)[::ds].tolist(),
+                'C_prot': np.maximum(res['C_prot'], 0)[::ds].tolist(),
+                'C_lip': np.maximum(res['C_lip'], 0)[::ds].tolist(),
+                'C_carb': np.maximum(res['C_carb'], 0)[::ds].tolist(),
+            },
+            'summary': {
+                'psii_inhibition': round(float((1 - res['P'][-1]) * 100), 2),
+                'final_psii': round(float(res['P'][-1]), 4),
+                'dna_damage': round(float(res['D'][-1]), 4),
+                'biomass_change': round(float((res['B'][-1] / res['B'][0] - 1) * 100), 2),
+                'protein_change': round(float((res['C_prot'][-1] / max(res['C_prot'][0], 1e-10) - 1) * 100), 2),
+                'lipid_change': round(float((res['C_lip'][-1] / max(res['C_lip'][0], 1e-10) - 1) * 100), 2),
+                'carb_change': round(float((res['C_carb'][-1] / max(res['C_carb'][0], 1e-10) - 1) * 100), 2),
+                'final_biomass': round(float(res['B'][-1]), 4),
+                'final_protein': round(float(res['C_prot'][-1]), 4),
+                'final_lipid': round(float(res['C_lip'][-1]), 4),
+                'final_carb': round(float(res['C_carb'][-1]), 4),
+            },
+            'ftir': {
+                'wavenumbers': ftir_gen.params['wavenumbers'].tolist(),
+                'initial': ftir_initial.tolist(),
+                'final': ftir_final.tolist(),
+                'difference': (ftir_final - ftir_initial).tolist(),
+            },
+            'mass_spec': {
+                'm_z': ms_gen.m_z.tolist(),
+                'initial': ms_initial.tolist(),
+                'final': ms_final.tolist(),
+                'difference': (ms_final - ms_initial).tolist(),
+            },
+        })
+    except RuntimeError as e:
+        return jsonify({'error': str(e)}), 422
+    except Exception as e:
+        return jsonify({'error': f'Experiment failed: {str(e)}'}), 500
+
+
+# ─── Advanced mode API (unchanged) ───
+
 @app.route('/api/meta')
 @require_auth
 def api_meta():
-    """Return parameter metadata, defaults, and presets."""
     return jsonify({
         'params': PARAM_META,
         'defaults': get_defaults(),
@@ -110,15 +292,12 @@ def api_meta():
 @app.route('/api/simulate', methods=['POST'])
 @require_auth
 def api_simulate():
-    """Run a simulation with the given parameters."""
     try:
         user_params = request.json or {}
-        # Only pass known params
         clean = {k: float(v) for k, v in user_params.items() if k in PARAM_META}
         sim = UVBSimulation(clean)
         results = sim.run()
 
-        # FTIR from final state
         ftir_gen = FTIRGenerator()
         spectrum = ftir_gen.generate_spectrum(
             results['C_prot'][-1], results['C_lip'][-1], results['C_carb'][-1]
@@ -127,8 +306,6 @@ def api_simulate():
         data = results_to_json(results)
         data['ftir_wavenumbers'] = ftir_gen.params['wavenumbers'].tolist()
         data['ftir_absorbance'] = spectrum.tolist()
-
-        # Summary stats
         data['summary'] = {
             'final_biomass': round(float(results['B'][-1]), 4),
             'max_dna_damage': round(float(np.max(results['D'])), 4),
@@ -147,7 +324,6 @@ def api_simulate():
 @app.route('/api/compare', methods=['POST'])
 @require_auth
 def api_compare():
-    """Run two scenarios and return both results."""
     try:
         body = request.json or {}
         results = {}

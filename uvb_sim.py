@@ -253,3 +253,27 @@ class FTIRGenerator:
         for center, factor, width in self.params['carbohydrate_peaks']:
             spectrum += self._gaussian(self.params['wavenumbers'], center, C_carb * factor, width)
         return spectrum + self.params['baseline_offset']
+
+
+class MassSpecGenerator:
+    """Generate synthetic mass spectra from cellular component concentrations."""
+
+    def __init__(self):
+        self.m_z = np.linspace(100, 1000, 200)
+        # (center_mz, relative_factor, width)
+        self.protein_peaks = [(300, 5.0, 50), (450, 3.0, 60)]
+        self.lipid_peaks = [(200, 8.0, 40), (550, 6.0, 70)]
+        self.carbohydrate_peaks = [(180, 4.0, 30), (360, 3.0, 50)]
+
+    def _gaussian(self, x, center, amplitude, width):
+        return amplitude * np.exp(-((x - center) ** 2) / (2 * width ** 2))
+
+    def generate_spectrum(self, C_prot, C_lip, C_carb):
+        spectrum = np.zeros_like(self.m_z, dtype=float)
+        for center, factor, width in self.protein_peaks:
+            spectrum += self._gaussian(self.m_z, center, C_prot * factor, width)
+        for center, factor, width in self.lipid_peaks:
+            spectrum += self._gaussian(self.m_z, center, C_lip * factor, width)
+        for center, factor, width in self.carbohydrate_peaks:
+            spectrum += self._gaussian(self.m_z, center, C_carb * factor, width)
+        return spectrum
