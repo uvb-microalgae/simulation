@@ -43,35 +43,78 @@
   <aside class="sidebar lab-sidebar">
     <div class="sidebar-content">
       <h6 class="sidebar-heading"><i class="bi bi-lightbulb"></i> Lamp Setup</h6>
-      <div class="param-group">
-        <div class="param-header">
-          <label class="param-label">Lamp Power</label>
-          <span class="param-value">
-            <input type="number" class="param-input" id="labPower" value="0.9" min="0.1" max="10" step="0.1">
-            <span class="param-unit">W/m&sup2;</span>
-          </span>
-        </div>
-        <input type="range" class="form-range" id="labPowerSlider" min="0.1" max="10" step="0.1" value="0.9"
-               oninput="document.getElementById('labPower').value=this.value; updateDose()">
+
+      <!-- Lamp mode toggle -->
+      <div class="btn-group btn-group-sm w-100 mb-2" role="group">
+        <input type="radio" class="btn-check" name="lampMode" id="modeWattage" value="wattage" checked
+               onchange="switchLampMode('wattage')">
+        <label class="btn btn-outline-primary" for="modeWattage">Lamp Wattage</label>
+        <input type="radio" class="btn-check" name="lampMode" id="modeIrradiance" value="irradiance"
+               onchange="switchLampMode('irradiance')">
+        <label class="btn btn-outline-primary" for="modeIrradiance">Direct Irradiance</label>
       </div>
 
-      <h6 class="sidebar-heading mt-3"><i class="bi bi-funnel"></i> Filter Selection</h6>
-      <select class="form-select form-select-sm" id="labFilter" onchange="updateDose()"></select>
-      <div class="filter-info mt-2" id="filterInfo"></div>
+      <!-- Wattage mode -->
+      <div id="wattageInputs">
+        <div class="param-group">
+          <div class="param-header">
+            <label class="param-label">Lamp Wattage</label>
+            <span class="param-value">
+              <input type="number" class="param-input" id="lampWatts" value="200" min="1" max="2000" step="1"
+                     onchange="updateDose()">
+              <span class="param-unit">W</span>
+            </span>
+          </div>
+        </div>
+        <div class="param-group">
+          <div class="param-header">
+            <label class="param-label">Illuminated Area</label>
+            <span class="param-value">
+              <input type="number" class="param-input" id="illumArea" value="0.1" min="0.001" max="10" step="0.01"
+                     onchange="updateDose()">
+              <span class="param-unit">m&sup2;</span>
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Irradiance mode -->
+      <div id="irradianceInputs" style="display:none">
+        <div class="param-group">
+          <div class="param-header">
+            <label class="param-label">Lamp Power</label>
+            <span class="param-value">
+              <input type="number" class="param-input" id="labPower" value="0.9" min="0.1" max="100" step="0.1"
+                     onchange="document.getElementById('labPowerSlider').value=this.value; updateDose()">
+              <span class="param-unit">W/m&sup2;</span>
+            </span>
+          </div>
+          <input type="range" class="form-range" id="labPowerSlider" min="0.1" max="20" step="0.1" value="0.9"
+                 oninput="document.getElementById('labPower').value=this.value; updateDose()">
+        </div>
+      </div>
+
+      <h6 class="sidebar-heading mt-3"><i class="bi bi-funnel"></i> Filter Selection
+        <small class="text-muted fw-normal">(check 1 or more)</small>
+      </h6>
+      <div class="filter-checklist" id="filterChecklist"></div>
+      <div class="d-flex gap-2 mt-1">
+        <button class="btn btn-link btn-sm p-0" onclick="selectAllFilters(true)">Select all</button>
+        <button class="btn btn-link btn-sm p-0" onclick="selectAllFilters(false)">Clear</button>
+      </div>
 
       <h6 class="sidebar-heading mt-3"><i class="bi bi-clock"></i> Exposure Time</h6>
       <div class="exposure-grid" id="exposureGrid"></div>
 
       <div class="dose-card mt-3" id="doseCard">
-        <div class="dose-label">Calculated Dose</div>
-        <div class="dose-value" id="doseValue">0.00 J/m&sup2;</div>
-        <div class="dose-sub" id="doseSub">Effective power: 0.00 W/m&sup2;</div>
+        <div class="dose-label">Calculated Lamp Irradiance</div>
+        <div class="dose-value" id="doseValue">0.00 W/m&sup2;</div>
+        <div class="dose-sub" id="doseSub">Selected filters apply per-filter transmission</div>
       </div>
 
-      <h6 class="sidebar-heading mt-3"><i class="bi bi-journal-text"></i> Elsayed et al. (2015) Presets</h6>
-      <select class="form-select form-select-sm" id="elsayedPresets" onchange="applyElsayedPreset(this.value)">
-        <option value="">-- Select a paper scenario --</option>
-      </select>
+      <div class="alert alert-info py-2 px-2 mt-2 mb-0" style="font-size:0.78rem">
+        <i class="bi bi-info-circle"></i> A <strong>Control (no UV)</strong> run is automatically included in every experiment as the baseline.
+      </div>
 
       <div class="sidebar-actions">
         <button class="btn btn-primary btn-run w-100" onclick="runExperiment()" id="btnExperiment">
@@ -93,6 +136,15 @@
     </div>
 
     <div id="labResults" style="display:none">
+      <!-- Download bar -->
+      <div class="download-bar mb-2">
+        <span class="text-muted small me-2"><i class="bi bi-download"></i> Export:</span>
+        <button class="btn btn-sm btn-outline-secondary" onclick="downloadCSV()"><i class="bi bi-filetype-csv"></i> Time-Series CSV</button>
+        <button class="btn btn-sm btn-outline-secondary" onclick="downloadSummaryCSV()"><i class="bi bi-table"></i> Summary CSV</button>
+        <button class="btn btn-sm btn-outline-secondary" onclick="downloadFTIRCSV()"><i class="bi bi-graph-up"></i> FT-IR CSV</button>
+        <span class="text-muted small ms-2">(use camera icon on each chart for PNG)</span>
+      </div>
+
       <!-- Summary row -->
       <div class="row g-2 mb-3" id="labSummary"></div>
 
@@ -106,16 +158,34 @@
 
       <!-- Simulation tab -->
       <div class="lab-tab" id="labTabSim">
-        <div class="chart-card"><div id="labChartPSII" style="min-height:350px"></div></div>
-        <div class="chart-card"><div id="labChartDNA" style="min-height:350px"></div></div>
-        <div class="chart-card"><div id="labChartBiomass" style="min-height:350px"></div></div>
-        <div class="chart-card"><div id="labChartCellular" style="min-height:350px"></div></div>
+        <div class="chart-card">
+          <div id="labChartPSII" style="min-height:350px"></div>
+          <p class="chart-caption"><strong>What this shows:</strong> The fraction of working photosynthesis machinery (PSII) over time. <strong>1.0</strong> = fully functional, <strong>0.0</strong> = completely damaged. Each filter is a separate line; the dashed black line is the Control (no UV).</p>
+        </div>
+        <div class="chart-card">
+          <div id="labChartDNA" style="min-height:350px"></div>
+          <p class="chart-caption"><strong>What this shows:</strong> Cumulative DNA damage (cyclobutane pyrimidine dimers). Higher = more damage. The Control should stay near zero. Filters that block more UV produce less damage.</p>
+        </div>
+        <div class="chart-card">
+          <div id="labChartBiomass" style="min-height:350px"></div>
+          <p class="chart-caption"><strong>What this shows:</strong> How much the algae population grew over the experiment. Control grows fastest; UV exposure suppresses growth.</p>
+        </div>
+        <div class="chart-card">
+          <div id="labChartCellular" style="min-height:350px"></div>
+          <p class="chart-caption"><strong>What this shows:</strong> Internal cell composition over time. Proteins (orange), Lipids (yellow), Carbohydrates (teal). UV stress shifts the balance — proteins degrade, lipids and carbs can accumulate as protective compounds.</p>
+        </div>
       </div>
 
       <!-- FTIR tab -->
       <div class="lab-tab" id="labTabFtir" style="display:none">
-        <div class="chart-card"><div id="labChartFTIR" style="min-height:400px"></div></div>
-        <div class="chart-card"><div id="labChartFTIRDiff" style="min-height:350px"></div></div>
+        <div class="chart-card">
+          <div id="labChartFTIR" style="min-height:400px"></div>
+          <p class="chart-caption"><strong>What this shows:</strong> Predicted FT-IR absorbance spectrum (400&ndash;4000 cm⁻¹) at the end of each experiment. Peaks correspond to chemical bonds (proteins ~1650, lipids ~2925, carbs ~1050). Compare the filter spectra against the Control (dashed) to see UV-induced biochemical changes.</p>
+        </div>
+        <div class="chart-card">
+          <div id="labChartFTIRDiff" style="min-height:350px"></div>
+          <p class="chart-caption"><strong>What this shows:</strong> Difference between the final and initial FT-IR spectrum (Final − Initial) for the first selected filter. Positive peaks = compound increased, negative peaks = compound decreased.</p>
+        </div>
         <div class="row g-2 mt-2" id="ftirBands"></div>
         <div class="chart-card mt-3">
           <div class="d-flex justify-content-between align-items-center mb-2 px-2">
@@ -125,13 +195,20 @@
             </button>
           </div>
           <div id="labChartRealFTIR" style="min-height:400px"></div>
+          <p class="chart-caption"><strong>What this shows:</strong> 28 actual FT-IR spectra measured in the thesis lab using a JASCO spectrometer. Use this to compare simulation predictions with real experimental data.</p>
         </div>
       </div>
 
       <!-- Mass Spec tab -->
       <div class="lab-tab" id="labTabMS" style="display:none">
-        <div class="chart-card"><div id="labChartMS" style="min-height:400px"></div></div>
-        <div class="chart-card"><div id="labChartMSDiff" style="min-height:350px"></div></div>
+        <div class="chart-card">
+          <div id="labChartMS" style="min-height:400px"></div>
+          <p class="chart-caption"><strong>What this shows:</strong> Predicted mass spectrum (m/z 100&ndash;1000). Peaks correspond to fragment masses of proteins (300, 450), lipids (200, 550), and carbohydrates (180, 360). Compare each filter's final spectrum to the Control (dashed).</p>
+        </div>
+        <div class="chart-card">
+          <div id="labChartMSDiff" style="min-height:350px"></div>
+          <p class="chart-caption"><strong>What this shows:</strong> Difference between final and initial mass spectra for the first selected filter. Green = increased, red = decreased.</p>
+        </div>
         <div class="row g-2 mt-2" id="msBands"></div>
       </div>
 
@@ -275,6 +352,12 @@
       </div>
       <p class="text-muted small">Biosolar Laboratory where the UV-B exposure experiments were conducted. FTIR measurements performed using JASCO FT-IR spectrometer.</p>
 
+      <h5 class="mt-4">Reproduce the Elsayed et al. (2015) Experiments</h5>
+      <p class="text-muted small">Pick a scenario from the paper to load the exact lamp power, filter, and exposure time. The Run Experiment button on the sidebar will then run with those parameters.</p>
+      <select class="form-select form-select-sm mb-3" id="elsayedPresets" onchange="applyElsayedPreset(this.value); bootstrap.Modal.getInstance(document.getElementById('docsModal')).hide();">
+        <option value="">-- Select a paper scenario --</option>
+      </select>
+
       <h5 class="mt-4">Key References</h5>
       <ul class="refs-list">
         <li><strong>Elsayed, A.A., Shafaa, M.W., Rizk, R.A., &amp; Ibrahim, A.M. (2015).</strong> Production of sunscreen mycosporine-like amino acids (MAAs) from Egyptian isolate of <em>Nostoc commune</em> using UV radiation. <em>Romanian Journal of Biophysics</em>, 25(4), 267-278.
@@ -314,6 +397,18 @@ let DEFAULTS = {};
 let PRESETS = {};
 let selectedExposure = 60;
 let realFTIRData = null;
+let lampMode = 'wattage';
+let lastResults = null;  // most recent experiment results for download
+
+// Filter color palette (sorted alphabetically)
+const FILTER_COLORS = {
+  'IF-280nm':'#dc2626','IF-290nm':'#ea580c','IF-300nm':'#f59e0b',
+  'IF-310nm':'#eab308','IF-320nm':'#84cc16','IF-400nm':'#10b981','IF-420nm':'#06b6d4',
+  'WG-280nm':'#3b82f6','WG-295nm':'#6366f1','WG-305nm':'#8b5cf6','WG-315nm':'#a855f7','WG-320nm':'#d946ef',
+  'GG-400nm':'#ec4899','GG-420nm':'#f43f5e',
+};
+const CONTROL_COLOR = '#1e293b';
+function colorFor(filterKey) { return FILTER_COLORS[filterKey] || '#64748b'; }
 
 const CL = {
   margin: {l: 55, r: 25, t: 40, b: 40},
@@ -359,13 +454,24 @@ async function init() {
 
 // ─── Lab Experiment UI ───
 function buildLabUI() {
-  const sel = document.getElementById('labFilter');
-  sel.replaceChildren();
+  // Filter checklist (multi-select)
+  const cl = document.getElementById('filterChecklist');
+  cl.replaceChildren();
   for (const [key, f] of Object.entries(FILTERS)) {
-    sel.appendChild(el('option', {value: key}, key + ' (' + f.type + ')'));
+    const wrap = el('label', {className: 'filter-check-item'});
+    const cb = el('input', {type: 'checkbox', value: key, className: 'filter-check', onchange: updateDose});
+    if (key === 'IF-290nm') cb.checked = true;
+    wrap.appendChild(cb);
+    const dot = el('span', {className: 'filter-dot'});
+    dot.style.background = colorFor(key);
+    wrap.appendChild(dot);
+    wrap.appendChild(document.createTextNode(' ' + key));
+    const small = el('small', {className: 'text-muted ms-1'}, '(' + f.type.split(' ')[0] + ')');
+    wrap.appendChild(small);
+    cl.appendChild(wrap);
   }
-  sel.value = 'IF-290nm';
 
+  // Exposure grid
   const grid = document.getElementById('exposureGrid');
   grid.replaceChildren();
   EXPOSURE_TIMES.forEach(function(et) {
@@ -384,11 +490,31 @@ function buildLabUI() {
     epSel.appendChild(el('option', {value: String(i)}, p.label));
   });
 
-  document.getElementById('labPower').addEventListener('input', function() {
-    document.getElementById('labPowerSlider').value = this.value;
-    updateDose();
-  });
+  updateDose();
+}
 
+function switchLampMode(mode) {
+  lampMode = mode;
+  document.getElementById('wattageInputs').style.display = mode === 'wattage' ? 'block' : 'none';
+  document.getElementById('irradianceInputs').style.display = mode === 'irradiance' ? 'block' : 'none';
+  updateDose();
+}
+
+function getLampIrradiance() {
+  if (lampMode === 'wattage') {
+    var watts = parseFloat(document.getElementById('lampWatts').value) || 0;
+    var area = parseFloat(document.getElementById('illumArea').value) || 1;
+    return watts / area;
+  }
+  return parseFloat(document.getElementById('labPower').value) || 0;
+}
+
+function getSelectedFilters() {
+  return Array.from(document.querySelectorAll('.filter-check:checked')).map(function(cb){return cb.value;});
+}
+
+function selectAllFilters(on) {
+  document.querySelectorAll('.filter-check').forEach(function(cb){cb.checked = on;});
   updateDose();
 }
 
@@ -401,27 +527,36 @@ function selectExposure(minutes) {
 }
 
 function updateDose() {
-  const power = parseFloat(document.getElementById('labPower').value) || 0;
-  const filterKey = document.getElementById('labFilter').value;
-  const f = FILTERS[filterKey];
-  if (!f) return;
-  const effPower = power * f.transmission;
-  const dose = effPower * selectedExposure * 60;
-  document.getElementById('doseValue').textContent = dose.toFixed(2) + ' J/m\u00b2';
-  document.getElementById('doseSub').textContent = 'Effective power: ' + effPower.toFixed(4) + ' W/m\u00b2';
+  const irr = getLampIrradiance();
+  document.getElementById('doseValue').textContent = irr.toFixed(2) + ' W/m\u00b2';
 
-  const info = document.getElementById('filterInfo');
-  info.replaceChildren();
-  info.appendChild(el('small', {className: 'text-muted'}, f.type + ' | ' + f.wavelength + ' nm | Transmission: ' + f.transmission));
+  const filters = getSelectedFilters();
+  if (filters.length === 0) {
+    document.getElementById('doseSub').textContent = 'Select at least one filter';
+    return;
+  }
+  // Show effective power range across selected filters
+  let parts = filters.slice(0, 3).map(function(fk) {
+    const f = FILTERS[fk];
+    const ep = irr * f.transmission;
+    const d = ep * selectedExposure * 60;
+    return fk + ': ' + d.toFixed(0) + ' J/m\u00b2';
+  });
+  if (filters.length > 3) parts.push('+' + (filters.length - 3) + ' more');
+  document.getElementById('doseSub').textContent = parts.join(' | ');
 }
 
 function applyElsayedPreset(idx) {
   if (idx === '' || idx === null) return;
   var p = ELSAYED_PRESETS[parseInt(idx)];
   if (!p) return;
+  // Switch to direct irradiance mode and apply preset values
+  document.getElementById('modeIrradiance').checked = true;
+  switchLampMode('irradiance');
   document.getElementById('labPower').value = p.lamp_power;
   document.getElementById('labPowerSlider').value = p.lamp_power;
-  if (p.filter in FILTERS) document.getElementById('labFilter').value = p.filter;
+  // Single-filter preset: uncheck all others, check just this one
+  document.querySelectorAll('.filter-check').forEach(function(cb) { cb.checked = (cb.value === p.filter); });
   selectExposure(p.exposure_minutes);
   updateDose();
 }
@@ -468,18 +603,25 @@ function renderRealFTIR() {
 }
 
 async function runExperiment() {
+  const filters = getSelectedFilters();
+  if (filters.length === 0) { showError('Please select at least one filter'); return; }
+
   document.getElementById('labLoading').style.display = 'flex';
   try {
+    let body = {filters: filters, exposure_minutes: selectedExposure, lamp_mode: lampMode};
+    if (lampMode === 'wattage') {
+      body.lamp_watts = parseFloat(document.getElementById('lampWatts').value);
+      body.illum_area_m2 = parseFloat(document.getElementById('illumArea').value);
+    } else {
+      body.lamp_power = parseFloat(document.getElementById('labPower').value);
+    }
     const resp = await fetch('/api/experiment', {
       method: 'POST', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({
-        lamp_power: parseFloat(document.getElementById('labPower').value),
-        filter: document.getElementById('labFilter').value,
-        exposure_minutes: selectedExposure
-      })
+      body: JSON.stringify(body)
     });
     const d = await resp.json();
     if (d.error) { showError(d.error); return; }
+    lastResults = d;
     renderLabResults(d);
     document.getElementById('labPlaceholder').style.display = 'none';
     document.getElementById('labResults').style.display = 'block';
@@ -488,68 +630,121 @@ async function runExperiment() {
 }
 
 function renderLabResults(d) {
-  const s = d.summary;
-  const sim = d.simulation;
+  // d.runs[] = filter runs, d.control = Control run (no UV)
+  const runs = d.runs;
+  const ctrl = d.control;
+  const allRuns = runs.concat([ctrl]);
 
-  // Summary cards
+  // Summary section: lamp info + per-run table
   const sc = document.getElementById('labSummary');
   sc.replaceChildren();
-  var cards = [
-    {icon:'bi-lightning',label:'PSII Inhibition',val:s.psii_inhibition+'%',color:'#ef4444'},
-    {icon:'bi-radioactive',label:'DNA Damage',val:s.dna_damage,color:'#f97316'},
-    {icon:'bi-tree',label:'Biomass Change',val:s.biomass_change+'%',color:'#22c55e'},
-    {icon:'bi-droplet',label:'Protein',val:s.protein_change+'%',color:'#a855f7'},
-    {icon:'bi-moisture',label:'Lipid',val:s.lipid_change+'%',color:'#eab308'},
-    {icon:'bi-hexagon',label:'Carbs',val:s.carb_change+'%',color:'#14b8a6'},
-    {icon:'bi-lightning-charge',label:'Dose',val:d.dose+' J/m\u00b2',color:'#3b82f6'},
-    {icon:'bi-funnel',label:'Filter Power',val:d.effective_power.toFixed(4)+' W/m\u00b2',color:'#6366f1'},
-  ];
-  cards.forEach(function(c) {
-    var col = el('div',{className:'col-6 col-md-3 col-lg'});
-    var card = el('div',{className:'summary-card'});
-    card.style.borderTop = '3px solid ' + c.color;
-    card.appendChild(el('i',{className:'bi '+c.icon,style:'color:'+c.color}));
-    card.appendChild(el('div',{className:'summary-val'},String(c.val)));
-    card.appendChild(el('div',{className:'summary-label'},c.label));
-    col.appendChild(card); sc.appendChild(col);
+  var lampHtml = lampMode === 'wattage'
+    ? d.lamp_watts + ' W lamp / ' + d.illum_area_m2 + ' m\u00b2 = ' + d.lamp_irradiance.toFixed(2) + ' W/m\u00b2'
+    : d.lamp_irradiance.toFixed(2) + ' W/m\u00b2';
+  var infoCol = el('div',{className:'col-12 mb-2'});
+  var infoCard = el('div',{className:'lamp-info-card'});
+  infoCard.appendChild(el('strong',{},'Experiment: '));
+  infoCard.appendChild(document.createTextNode(lampHtml + ' \u2022 ' + d.exposure_minutes + ' min \u2022 ' + runs.length + ' filter(s) + Control'));
+  infoCol.appendChild(infoCard);
+  sc.appendChild(infoCol);
+
+  var tblCol = el('div',{className:'col-12'});
+  var stbl = el('table',{className:'table table-sm summary-table'});
+  var sthead = el('thead'); var shrow = el('tr');
+  ['Filter','\u03bb (nm)','Eff. Power (W/m\u00b2)','Dose (J/m\u00b2)','PSII Inh.','DNA','Biomass \u0394','Lipid \u0394','Carb \u0394'].forEach(function(h){
+    shrow.appendChild(el('th',{},h));
   });
+  sthead.appendChild(shrow); stbl.appendChild(sthead);
+  var stbody = el('tbody');
+  allRuns.forEach(function(r) {
+    var tr = el('tr');
+    if (r.filter === 'Control (no UV)') tr.classList.add('control-row');
+    var dot = el('span',{className:'filter-dot'});
+    dot.style.background = r.filter === 'Control (no UV)' ? CONTROL_COLOR : colorFor(r.filter);
+    var fcell = el('td',{});
+    fcell.appendChild(dot); fcell.appendChild(document.createTextNode(' ' + r.filter));
+    tr.appendChild(fcell);
+    tr.appendChild(el('td',{}, r.filter_info.wavelength == null ? '\u2014' : String(r.filter_info.wavelength)));
+    tr.appendChild(el('td',{}, r.effective_power.toFixed(4)));
+    tr.appendChild(el('td',{}, r.dose.toFixed(2)));
+    tr.appendChild(el('td',{}, r.summary.psii_inhibition + '%'));
+    tr.appendChild(el('td',{}, String(r.summary.dna_damage)));
+    tr.appendChild(el('td',{}, r.summary.biomass_change + '%'));
+    tr.appendChild(el('td',{}, r.summary.lipid_change + '%'));
+    tr.appendChild(el('td',{}, r.summary.carb_change + '%'));
+    stbody.appendChild(tr);
+  });
+  stbl.appendChild(stbody); tblCol.appendChild(stbl); sc.appendChild(tblCol);
 
-  // Simulation charts
-  Plotly.react('labChartPSII',[
-    {x:sim.t,y:sim.P,name:'PSII (P)',line:{color:'#a855f7'}}
-  ],{...CL,title:'Photosystem II Dynamics',xaxis:{...CL.xaxis,title:'Time (hours)'},yaxis:{...CL.yaxis,title:'Functional PSII',range:[0,1.05]}},PCFG);
+  // Helper to build a trace per run with its filter color and Control as dashed
+  function trace(r, key) {
+    var color = r.filter === 'Control (no UV)' ? CONTROL_COLOR : colorFor(r.filter);
+    return {
+      x: r.simulation.t, y: r.simulation[key], name: r.filter,
+      line: {color: color, width: r.filter === 'Control (no UV)' ? 2.5 : 2,
+             dash: r.filter === 'Control (no UV)' ? 'dash' : 'solid'}
+    };
+  }
 
-  Plotly.react('labChartDNA',[
-    {x:sim.t,y:sim.D,name:'DNA Damage',line:{color:'#06b6d4'}}
-  ],{...CL,title:'DNA Damage Accumulation',xaxis:{...CL.xaxis,title:'Time (hours)'},yaxis:{...CL.yaxis,title:'Damage Level'}},PCFG);
+  // Time-series charts: overlay all runs + Control
+  Plotly.react('labChartPSII', allRuns.map(function(r){return trace(r,'P');}), {
+    ...CL, title: 'Photosystem II Function (PSII)',
+    xaxis: {...CL.xaxis, title: 'Time (hours)'},
+    yaxis: {...CL.yaxis, title: 'Functional PSII Fraction', range: [0, 1.05]}
+  }, PCFG);
 
-  Plotly.react('labChartBiomass',[
-    {x:sim.t,y:sim.B,name:'Biomass',line:{color:'#22c55e'}}
-  ],{...CL,title:'Growth Dynamics',xaxis:{...CL.xaxis,title:'Time (hours)'},yaxis:{...CL.yaxis,title:'Biomass'}},PCFG);
+  Plotly.react('labChartDNA', allRuns.map(function(r){return trace(r,'D');}), {
+    ...CL, title: 'DNA Damage Accumulation',
+    xaxis: {...CL.xaxis, title: 'Time (hours)'},
+    yaxis: {...CL.yaxis, title: 'Damage Level (CPDs)'}
+  }, PCFG);
 
-  Plotly.react('labChartCellular',[
-    {x:sim.t,y:sim.C_prot,name:'Proteins',line:{color:'#f97316'}},
-    {x:sim.t,y:sim.C_lip,name:'Lipids',line:{color:'#eab308'}},
-    {x:sim.t,y:sim.C_carb,name:'Carbohydrates',line:{color:'#14b8a6'}},
-  ],{...CL,title:'Cellular Components',xaxis:{...CL.xaxis,title:'Time (hours)'},yaxis:{...CL.yaxis,title:'Concentration'}},PCFG);
+  Plotly.react('labChartBiomass', allRuns.map(function(r){return trace(r,'B');}), {
+    ...CL, title: 'Microalgae Growth (Biomass)',
+    xaxis: {...CL.xaxis, title: 'Time (hours)'},
+    yaxis: {...CL.yaxis, title: 'Biomass (relative)'}
+  }, PCFG);
 
-  // FTIR
-  var ft = d.ftir;
-  Plotly.react('labChartFTIR',[
-    {x:ft.wavenumbers,y:ft.initial,name:'Initial',line:{color:'#3b82f6'}},
-    {x:ft.wavenumbers,y:ft.final,name:'After Exposure',line:{color:'#ef4444'}},
-  ],{...CL,title:'FT-IR Spectrum: Initial vs Final',
-    xaxis:{...CL.xaxis,title:'Wavenumber (cm\u207b\u00b9)',autorange:'reversed'},
-    yaxis:{...CL.yaxis,title:'Absorbance (a.u.)'}},PCFG);
+  // Cellular components: first run + Control overlay
+  var firstRun = runs[0] || ctrl;
+  Plotly.react('labChartCellular', [
+    {x: firstRun.simulation.t, y: firstRun.simulation.C_prot, name: 'Proteins (' + firstRun.filter + ')', line:{color:'#f97316'}},
+    {x: firstRun.simulation.t, y: firstRun.simulation.C_lip,  name: 'Lipids ('  + firstRun.filter + ')', line:{color:'#eab308'}},
+    {x: firstRun.simulation.t, y: firstRun.simulation.C_carb, name: 'Carbs ('   + firstRun.filter + ')', line:{color:'#14b8a6'}},
+    {x: ctrl.simulation.t,     y: ctrl.simulation.C_prot,     name: 'Proteins (Control)', line:{color:'#f97316', dash:'dash'}},
+    {x: ctrl.simulation.t,     y: ctrl.simulation.C_lip,      name: 'Lipids (Control)',   line:{color:'#eab308', dash:'dash'}},
+    {x: ctrl.simulation.t,     y: ctrl.simulation.C_carb,     name: 'Carbs (Control)',    line:{color:'#14b8a6', dash:'dash'}},
+  ], {
+    ...CL, title: 'Cellular Components: ' + firstRun.filter + ' vs Control',
+    xaxis: {...CL.xaxis, title: 'Time (hours)'},
+    yaxis: {...CL.yaxis, title: 'Concentration'}
+  }, PCFG);
 
-  Plotly.react('labChartFTIRDiff',[
-    {x:ft.wavenumbers,y:ft.difference,name:'Difference',line:{color:'#22c55e'},fill:'tozeroy'}
-  ],{...CL,title:'FT-IR Difference Spectrum (Final \u2212 Initial)',
-    xaxis:{...CL.xaxis,title:'Wavenumber (cm\u207b\u00b9)',autorange:'reversed'},
-    yaxis:{...CL.yaxis,title:'Absorbance Change'},
-    shapes:[{type:'line',x0:0,x1:1,xref:'paper',y0:0,y1:0,line:{color:'#999',dash:'dash'}}]},PCFG);
+  // FT-IR overlay
+  var ftirTraces = allRuns.map(function(r) {
+    var color = r.filter === 'Control (no UV)' ? CONTROL_COLOR : colorFor(r.filter);
+    return {
+      x: r.ftir.wavenumbers, y: r.ftir.final, name: r.filter,
+      line: {color: color, width: 2, dash: r.filter === 'Control (no UV)' ? 'dash' : 'solid'}
+    };
+  });
+  Plotly.react('labChartFTIR', ftirTraces, {
+    ...CL, title: 'Predicted FT-IR Spectra (Final State)',
+    xaxis: {...CL.xaxis, title: 'Wavenumber (cm\u207b\u00b9)', autorange: 'reversed'},
+    yaxis: {...CL.yaxis, title: 'Absorbance (a.u.)'}
+  }, PCFG);
 
-  // FTIR band interpretation
+  Plotly.react('labChartFTIRDiff', [
+    {x: firstRun.ftir.wavenumbers, y: firstRun.ftir.difference, name: 'Difference',
+     line: {color: colorFor(firstRun.filter)}, fill: 'tozeroy'}
+  ], {
+    ...CL, title: 'FT-IR Difference (Final \u2212 Initial) for ' + firstRun.filter,
+    xaxis: {...CL.xaxis, title: 'Wavenumber (cm\u207b\u00b9)', autorange: 'reversed'},
+    yaxis: {...CL.yaxis, title: 'Absorbance Change'},
+    shapes: [{type: 'line', x0: 0, x1: 1, xref: 'paper', y0: 0, y1: 0, line: {color: '#999', dash: 'dash'}}]
+  }, PCFG);
+
+  // FTIR band info
   var fb = document.getElementById('ftirBands');
   fb.replaceChildren();
   [{band:'Amide I (1650)',comp:'Protein C=O stretch',color:'#a855f7'},
@@ -563,22 +758,33 @@ function renderLabResults(d) {
     col.appendChild(card); fb.appendChild(col);
   });
 
-  // Mass Spec
-  var ms = d.mass_spec;
-  Plotly.react('labChartMS',[
-    {x:ms.m_z,y:ms.initial,name:'Initial',type:'bar',marker:{color:'#3b82f6',opacity:0.7},width:3},
-    {x:ms.m_z,y:ms.final,name:'After Exposure',type:'bar',marker:{color:'#ef4444',opacity:0.7},width:3},
-  ],{...CL,title:'Mass Spectrum: Initial vs Final',barmode:'overlay',
-    xaxis:{...CL.xaxis,title:'m/z'},yaxis:{...CL.yaxis,title:'Intensity (a.u.)'}},PCFG);
+  // Mass Spec overlay
+  var msTraces = allRuns.map(function(r) {
+    var color = r.filter === 'Control (no UV)' ? CONTROL_COLOR : colorFor(r.filter);
+    return {
+      x: r.mass_spec.m_z, y: r.mass_spec.final, name: r.filter,
+      type: 'scatter', mode: 'lines',
+      line: {color: color, width: 2, dash: r.filter === 'Control (no UV)' ? 'dash' : 'solid'}
+    };
+  });
+  Plotly.react('labChartMS', msTraces, {
+    ...CL, title: 'Predicted Mass Spectra (Final State)',
+    xaxis: {...CL.xaxis, title: 'm/z'},
+    yaxis: {...CL.yaxis, title: 'Intensity (a.u.)'}
+  }, PCFG);
 
-  var msDiffColors = ms.difference.map(function(v){return v >= 0 ? '#22c55e' : '#ef4444';});
-  Plotly.react('labChartMSDiff',[
-    {x:ms.m_z,y:ms.difference,name:'Difference',type:'bar',marker:{color:msDiffColors},width:3},
-  ],{...CL,title:'Mass Spectrum Difference (Final \u2212 Initial)',
-    xaxis:{...CL.xaxis,title:'m/z'},yaxis:{...CL.yaxis,title:'Intensity Change'},
-    shapes:[{type:'line',x0:0,x1:1,xref:'paper',y0:0,y1:0,line:{color:'#999',dash:'dash'}}]},PCFG);
+  var msDiffColors = firstRun.mass_spec.difference.map(function(v){return v >= 0 ? '#22c55e' : '#ef4444';});
+  Plotly.react('labChartMSDiff', [
+    {x: firstRun.mass_spec.m_z, y: firstRun.mass_spec.difference, name: 'Difference',
+     type: 'bar', marker: {color: msDiffColors}, width: 3}
+  ], {
+    ...CL, title: 'Mass Spec Difference (Final \u2212 Initial) for ' + firstRun.filter,
+    xaxis: {...CL.xaxis, title: 'm/z'},
+    yaxis: {...CL.yaxis, title: 'Intensity Change'},
+    shapes: [{type: 'line', x0: 0, x1: 1, xref: 'paper', y0: 0, y1: 0, line: {color: '#999', dash: 'dash'}}]
+  }, PCFG);
 
-  // MS fragment interpretation
+  // MS band info
   var mb = document.getElementById('msBands');
   mb.replaceChildren();
   [{band:'Protein Fragments',range:'m/z 300-450',color:'#a855f7'},
@@ -595,28 +801,94 @@ function renderLabResults(d) {
   // Report
   var rpt = document.getElementById('reportContent');
   rpt.replaceChildren();
-  var tbl = el('table',{className:'table table-sm table-bordered'});
-  var thead = el('thead'); var hrow = el('tr');
-  ['Parameter','Value'].forEach(function(h){hrow.appendChild(el('th',{},h));});
-  thead.appendChild(hrow); tbl.appendChild(thead);
-  var tbody = el('tbody');
-  [['Filter',d.filter],['Wavelength',d.filter_info.wavelength+' nm'],['Filter Type',d.filter_info.type],
-   ['Lamp Power',d.lamp_power+' W/m\u00b2'],['Effective Power',d.effective_power.toFixed(4)+' W/m\u00b2'],
-   ['Exposure Time',d.exposure_minutes+' min'],['Calculated Dose',d.dose+' J/m\u00b2'],
-   ['',''],
-   ['PSII Inhibition',s.psii_inhibition+'%'],['DNA Damage',s.dna_damage],
-   ['Biomass Change',s.biomass_change+'%'],['Protein Change',s.protein_change+'%'],
-   ['Lipid Change',s.lipid_change+'%'],['Carbohydrate Change',s.carb_change+'%']
-  ].forEach(function(r) {
-    var row = el('tr');
-    row.appendChild(el('td',{},r[0]));
-    row.appendChild(el('td',{},String(r[1])));
-    if (r[0]==='') { row.querySelector('td').setAttribute('colspan','2'); row.replaceChildren(el('td',{colspan:'2'},'')); }
-    tbody.appendChild(row);
+  rpt.appendChild(el('h5',{},'Experiment Report'));
+  rpt.appendChild(el('p',{className:'text-muted small'},
+    'Lamp: ' + lampHtml + '  |  Exposure: ' + d.exposure_minutes + ' min  |  Filters tested: ' + runs.length + ' + Control'));
+  var rtbl = el('table',{className:'table table-sm table-bordered'});
+  var rh2 = el('thead'); var rhr = el('tr');
+  ['Filter','\u03bb (nm)','Trans.','Eff. Power (W/m\u00b2)','Dose (J/m\u00b2)','PSII Inh.','DNA','Biomass','Protein','Lipid','Carb'].forEach(function(h){rhr.appendChild(el('th',{},h));});
+  rh2.appendChild(rhr); rtbl.appendChild(rh2);
+  var rb = el('tbody');
+  allRuns.forEach(function(r) {
+    var tr = el('tr');
+    if (r.filter === 'Control (no UV)') tr.classList.add('control-row');
+    [r.filter,
+     r.filter_info.wavelength == null ? '\u2014' : r.filter_info.wavelength,
+     r.filter_info.transmission,
+     r.effective_power.toFixed(4),
+     r.dose.toFixed(2),
+     r.summary.psii_inhibition + '%',
+     r.summary.dna_damage,
+     r.summary.biomass_change + '%',
+     r.summary.protein_change + '%',
+     r.summary.lipid_change + '%',
+     r.summary.carb_change + '%'
+    ].forEach(function(v){tr.appendChild(el('td',{},String(v)));});
+    rb.appendChild(tr);
   });
-  tbl.appendChild(tbody); rpt.appendChild(tbl);
+  rtbl.appendChild(rb); rpt.appendChild(rtbl);
 
   showLabTab('sim');
+}
+
+// ---- Download helpers ----
+function csvEscape(v) {
+  v = String(v);
+  if (v.indexOf(',') !== -1 || v.indexOf('"') !== -1 || v.indexOf('\n') !== -1) {
+    return '"' + v.replace(/"/g, '""') + '"';
+  }
+  return v;
+}
+
+function triggerDownload(filename, content) {
+  var blob = new Blob([content], {type: 'text/csv;charset=utf-8'});
+  var url = URL.createObjectURL(blob);
+  var a = document.createElement('a');
+  a.href = url; a.download = filename; a.click();
+  setTimeout(function(){ URL.revokeObjectURL(url); }, 100);
+}
+
+function downloadCSV() {
+  if (!lastResults) { showError('Run an experiment first'); return; }
+  var allRuns = lastResults.runs.concat([lastResults.control]);
+  var lines = ['filter,time_hours,PSII,DNA,Biomass,C_prot,C_lip,C_carb'];
+  allRuns.forEach(function(r) {
+    var sim = r.simulation;
+    for (var i = 0; i < sim.t.length; i++) {
+      lines.push([r.filter, sim.t[i], sim.P[i], sim.D[i], sim.B[i], sim.C_prot[i], sim.C_lip[i], sim.C_carb[i]].map(csvEscape).join(','));
+    }
+  });
+  triggerDownload('uvb_timeseries_' + Date.now() + '.csv', lines.join('\n'));
+}
+
+function downloadSummaryCSV() {
+  if (!lastResults) { showError('Run an experiment first'); return; }
+  var allRuns = lastResults.runs.concat([lastResults.control]);
+  var lines = ['filter,wavelength_nm,transmission,effective_power_Wm2,dose_Jm2,psii_inhibition_pct,dna_damage,biomass_change_pct,protein_change_pct,lipid_change_pct,carb_change_pct'];
+  allRuns.forEach(function(r) {
+    var s = r.summary;
+    lines.push([r.filter, r.filter_info.wavelength == null ? '' : r.filter_info.wavelength,
+                r.filter_info.transmission, r.effective_power, r.dose,
+                s.psii_inhibition, s.dna_damage, s.biomass_change, s.protein_change, s.lipid_change, s.carb_change].map(csvEscape).join(','));
+  });
+  triggerDownload('uvb_summary_' + Date.now() + '.csv', lines.join('\n'));
+}
+
+function downloadFTIRCSV() {
+  if (!lastResults) { showError('Run an experiment first'); return; }
+  var allRuns = lastResults.runs.concat([lastResults.control]);
+  var w = allRuns[0].ftir.wavenumbers;
+  var headers = ['wavenumber'];
+  allRuns.forEach(function(r){ headers.push(r.filter + '_initial'); });
+  allRuns.forEach(function(r){ headers.push(r.filter + '_final'); });
+  var lines = [headers.join(',')];
+  for (var i = 0; i < w.length; i++) {
+    var row = [w[i]];
+    allRuns.forEach(function(r){ row.push(r.ftir.initial[i]); });
+    allRuns.forEach(function(r){ row.push(r.ftir.final[i]); });
+    lines.push(row.map(csvEscape).join(','));
+  }
+  triggerDownload('uvb_ftir_' + Date.now() + '.csv', lines.join('\n'));
 }
 
 function showLabTab(tab) {

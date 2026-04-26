@@ -179,97 +179,130 @@ def api_dose_response():
         return jsonify(json.load(f))
 
 
+def _run_one(lamp_irradiance, filter_key, exposure_minutes):
+    """Run simulation for one filter + duration combination, return packaged result."""
+    filt = FILTERS.get(filter_key)
+    if filt is None:
+        # Treat as Control if filter is missing or None
+        wavelength = None
+        transmission = 0.0
+        effective_power = 0.0
+    else:
+        wavelength = filt['wavelength']
+        transmission = filt['transmission']
+        effective_power = lamp_irradiance * transmission
+
+    duration_hours = max(exposure_minutes / 60.0, 0.01)
+    dose = effective_power * exposure_minutes * 60  # J/m²
+
+    sim = UVBSimulation()
+    if exposure_minutes == 0 or effective_power == 0:
+        res = sim.run_short_term_exposure(duration_hours, 100, 0, None)
+    else:
+        res = sim.run_short_term_exposure(duration_hours, 100, effective_power, wavelength)
+
+    ftir_gen = FTIRGenerator()
+    ftir_initial = ftir_gen.generate_spectrum(res['C_prot'][0], res['C_lip'][0], res['C_carb'][0])
+    ftir_final = ftir_gen.generate_spectrum(res['C_prot'][-1], res['C_lip'][-1], res['C_carb'][-1])
+
+    ms_gen = MassSpecGenerator()
+    ms_initial = ms_gen.generate_spectrum(res['C_prot'][0], res['C_lip'][0], res['C_carb'][0])
+    ms_final = ms_gen.generate_spectrum(res['C_prot'][-1], res['C_lip'][-1], res['C_carb'][-1])
+
+    ds = max(1, len(res['t']) // 300)
+
+    return {
+        'filter': filter_key if filter_key else 'Control',
+        'filter_info': filt or {'wavelength': None, 'type': 'Control (no UV)', 'transmission': 0.0},
+        'effective_power': round(effective_power, 6),
+        'exposure_minutes': exposure_minutes,
+        'dose': round(dose, 2),
+        'simulation': {
+            't': res['t'][::ds].tolist(),
+            'P': np.clip(res['P'], 0, 1)[::ds].tolist(),
+            'D': np.maximum(res['D'], 0)[::ds].tolist(),
+            'B': np.maximum(res['B'], 0)[::ds].tolist(),
+            'C_prot': np.maximum(res['C_prot'], 0)[::ds].tolist(),
+            'C_lip': np.maximum(res['C_lip'], 0)[::ds].tolist(),
+            'C_carb': np.maximum(res['C_carb'], 0)[::ds].tolist(),
+        },
+        'summary': {
+            'psii_inhibition': round(float((1 - res['P'][-1]) * 100), 2),
+            'final_psii': round(float(res['P'][-1]), 4),
+            'dna_damage': round(float(res['D'][-1]), 4),
+            'biomass_change': round(float((res['B'][-1] / res['B'][0] - 1) * 100), 2),
+            'protein_change': round(float((res['C_prot'][-1] / max(res['C_prot'][0], 1e-10) - 1) * 100), 2),
+            'lipid_change': round(float((res['C_lip'][-1] / max(res['C_lip'][0], 1e-10) - 1) * 100), 2),
+            'carb_change': round(float((res['C_carb'][-1] / max(res['C_carb'][0], 1e-10) - 1) * 100), 2),
+            'final_biomass': round(float(res['B'][-1]), 4),
+            'final_protein': round(float(res['C_prot'][-1]), 4),
+            'final_lipid': round(float(res['C_lip'][-1]), 4),
+            'final_carb': round(float(res['C_carb'][-1]), 4),
+        },
+        'ftir': {
+            'wavenumbers': ftir_gen.params['wavenumbers'].tolist(),
+            'initial': ftir_initial.tolist(),
+            'final': ftir_final.tolist(),
+            'difference': (ftir_final - ftir_initial).tolist(),
+        },
+        'mass_spec': {
+            'm_z': ms_gen.m_z.tolist(),
+            'initial': ms_initial.tolist(),
+            'final': ms_final.tolist(),
+            'difference': (ms_final - ms_initial).tolist(),
+        },
+    }
+
+
 @app.route('/api/experiment', methods=['POST'])
 @require_auth
 def api_experiment():
-    """Run a lab experiment: lamp power + filter + exposure time."""
+    """Run experiment(s): lamp power + one or more filters + exposure time. Always includes Control."""
     try:
         body = request.json or {}
-        lamp_power = float(body.get('lamp_power', 0.9))
-        filter_key = body.get('filter', 'IF-290nm')
+
+        # Lamp configuration
+        # Supports both wattage (W) with area (m²) OR direct irradiance (W/m²)
+        lamp_input_mode = body.get('lamp_mode', 'irradiance')  # 'irradiance' or 'wattage'
+        if lamp_input_mode == 'wattage':
+            lamp_watts = float(body.get('lamp_watts', 200))
+            illum_area_m2 = float(body.get('illum_area_m2', 0.1))  # default 0.1 m²
+            lamp_irradiance = lamp_watts / illum_area_m2
+        else:
+            lamp_irradiance = float(body.get('lamp_power', 0.9))
+            lamp_watts = None
+            illum_area_m2 = None
+
+        # Filter selection — supports single 'filter' or list 'filters'
+        filters_arg = body.get('filters')
+        if not filters_arg:
+            single = body.get('filter', 'IF-290nm')
+            filters_arg = [single]
+
         exposure_minutes = float(body.get('exposure_minutes', 60))
 
-        if filter_key not in FILTERS:
-            return jsonify({'error': f'Unknown filter: {filter_key}'}), 400
+        # Validate filters
+        invalid = [f for f in filters_arg if f not in FILTERS]
+        if invalid:
+            return jsonify({'error': f'Unknown filter(s): {invalid}'}), 400
 
-        filt = FILTERS[filter_key]
-        wavelength = filt['wavelength']
-        transmission = filt['transmission']
-        effective_power = lamp_power * transmission
-        duration_hours = exposure_minutes / 60.0
-        dose = effective_power * exposure_minutes * 60  # J/m² = W/m² × seconds
+        # Run all selected filters
+        runs = []
+        for fk in filters_arg:
+            runs.append(_run_one(lamp_irradiance, fk, exposure_minutes))
 
-        # Run simulation (use PAR=100 as ambient background)
-        if exposure_minutes == 0 or effective_power == 0:
-            # Control: no UV exposure
-            sim = UVBSimulation()
-            res = sim.run_short_term_exposure(max(duration_hours, 0.01), 100, 0, None)
-        else:
-            sim = UVBSimulation()
-            res = sim.run_short_term_exposure(duration_hours, 100, effective_power, wavelength)
-
-        # Generate FTIR (initial + final)
-        ftir_gen = FTIRGenerator()
-        ftir_initial = ftir_gen.generate_spectrum(
-            res['C_prot'][0], res['C_lip'][0], res['C_carb'][0]
-        )
-        ftir_final = ftir_gen.generate_spectrum(
-            res['C_prot'][-1], res['C_lip'][-1], res['C_carb'][-1]
-        )
-
-        # Generate Mass Spec (initial + final)
-        ms_gen = MassSpecGenerator()
-        ms_initial = ms_gen.generate_spectrum(
-            res['C_prot'][0], res['C_lip'][0], res['C_carb'][0]
-        )
-        ms_final = ms_gen.generate_spectrum(
-            res['C_prot'][-1], res['C_lip'][-1], res['C_carb'][-1]
-        )
-
-        # Downsample simulation data
-        ds = max(1, len(res['t']) // 300)
+        # Always include a Control run (no UV) at same duration
+        control_run = _run_one(lamp_irradiance, None, exposure_minutes)
+        control_run['filter'] = 'Control (no UV)'
 
         return jsonify({
-            'lamp_power': lamp_power,
-            'filter': filter_key,
-            'filter_info': filt,
-            'effective_power': round(effective_power, 6),
+            'lamp_irradiance': lamp_irradiance,
+            'lamp_watts': lamp_watts,
+            'illum_area_m2': illum_area_m2,
+            'lamp_mode': lamp_input_mode,
             'exposure_minutes': exposure_minutes,
-            'dose': round(dose, 2),
-            'simulation': {
-                't': res['t'][::ds].tolist(),
-                'P': np.clip(res['P'], 0, 1)[::ds].tolist(),
-                'D': np.maximum(res['D'], 0)[::ds].tolist(),
-                'B': np.maximum(res['B'], 0)[::ds].tolist(),
-                'C_prot': np.maximum(res['C_prot'], 0)[::ds].tolist(),
-                'C_lip': np.maximum(res['C_lip'], 0)[::ds].tolist(),
-                'C_carb': np.maximum(res['C_carb'], 0)[::ds].tolist(),
-            },
-            'summary': {
-                'psii_inhibition': round(float((1 - res['P'][-1]) * 100), 2),
-                'final_psii': round(float(res['P'][-1]), 4),
-                'dna_damage': round(float(res['D'][-1]), 4),
-                'biomass_change': round(float((res['B'][-1] / res['B'][0] - 1) * 100), 2),
-                'protein_change': round(float((res['C_prot'][-1] / max(res['C_prot'][0], 1e-10) - 1) * 100), 2),
-                'lipid_change': round(float((res['C_lip'][-1] / max(res['C_lip'][0], 1e-10) - 1) * 100), 2),
-                'carb_change': round(float((res['C_carb'][-1] / max(res['C_carb'][0], 1e-10) - 1) * 100), 2),
-                'final_biomass': round(float(res['B'][-1]), 4),
-                'final_protein': round(float(res['C_prot'][-1]), 4),
-                'final_lipid': round(float(res['C_lip'][-1]), 4),
-                'final_carb': round(float(res['C_carb'][-1]), 4),
-            },
-            'ftir': {
-                'wavenumbers': ftir_gen.params['wavenumbers'].tolist(),
-                'initial': ftir_initial.tolist(),
-                'final': ftir_final.tolist(),
-                'difference': (ftir_final - ftir_initial).tolist(),
-            },
-            'mass_spec': {
-                'm_z': ms_gen.m_z.tolist(),
-                'initial': ms_initial.tolist(),
-                'final': ms_final.tolist(),
-                'difference': (ms_final - ms_initial).tolist(),
-            },
+            'control': control_run,
+            'runs': runs,
         })
     except RuntimeError as e:
         return jsonify({'error': str(e)}), 422
