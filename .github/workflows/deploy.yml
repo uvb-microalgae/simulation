@@ -1,0 +1,45 @@
+name: Deploy to Hugging Face Space
+
+# Every push to main is mirrored to the Hugging Face Space, which then
+# rebuilds the Docker image and restarts the app.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# One deploy at a time; a second push waits for the first to finish.
+concurrency:
+  group: deploy-hf-space
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    # A manual run from another branch must not deploy that branch.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # No Hugging Face token is stored in GitHub. This lets the job prove to
+      # Hugging Face which repo, branch and workflow file it is. The Space's
+      # Settings > Trusted Publishers lists exactly this one, and answers with
+      # a token that lasts an hour and can write only to the Space.
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          lfs: true # upload the real PDF and photos, not their Git LFS pointers
+
+      # Uploads the files over HTTP, so the Space gets one "Sync from ..."
+      # commit per deploy, not GitHub's commits. Files that are not in this
+      # repo are deleted from the Space. .github/ and the root .git* files
+      # are never uploaded.
+      #
+      # Pinned to the commit behind v0.4.0, because this step holds the token:
+      # a tag can be moved to different code, a commit cannot. To upgrade,
+      # replace the hash with the new release's commit and update the comment.
+      - uses: huggingface/hub-sync@0a256d5f9129c1073dcd6ed93daf1a501cf98462 # v0.4.0
+        with:
+          github_repo_id: ${{ github.repository }}
+          huggingface_repo_id: sohaybmelgendy/uvb-microalgae-simulation
+          repo_type: space
+          trusted_publishing: true
