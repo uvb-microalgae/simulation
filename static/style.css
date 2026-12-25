@@ -45,9 +45,13 @@ a { color: var(--uv); text-underline-offset: 2px; }
 .warn-note:empty { display: none; }
 /* Settings on the left, results on the right; one column on narrow screens. Both scroll with the page. */
 .split { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; align-items: start; }
-.results { min-width: 0; }
+.results { min-width: 0; position: relative; }
+/* A bar sweeps along the top of the results while they are being worked out. */
+.results.busy::before { content: ''; position: absolute; top: -10px; left: 0; right: 0; height: 3px; border-radius: 2px; background: var(--uv-wash) linear-gradient(90deg, transparent, var(--uv), var(--green), transparent) no-repeat; background-size: 40% 100%; animation: sweep 1.1s ease-in-out infinite; }
 .busy .summary, .busy .panel, .busy .stacked, .busy .stats, .stale .stacked, .stale .stats { opacity: .5; }
 .summary, .panel, .stacked, .stats { transition: opacity .15s; }
+/* Scenarios mark each column still loading, so the numbers already in stay at full strength. */
+.compare.busy .summary { opacity: 1; }
 .page { max-width: 1000px; margin: 0 auto; }
 .page-card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 22px 28px 28px; }
 .page-title { display: flex; align-items: center; justify-content: center; gap: 10px; font-size: 18px; margin-bottom: 14px; }
@@ -61,6 +65,13 @@ button:disabled { cursor: default; }
 .primary { background: var(--uv); color: #fff; border: 1px solid var(--uv); padding: 10px 16px; font-weight: 600; }
 .primary:hover:not(:disabled) { background: #164fa9; }
 .primary:disabled { background: var(--wash); border-color: var(--line); color: var(--muted); }
+/* A running button keeps its colour and swaps its icon for a spinner. */
+.primary.loading:disabled { background: var(--uv); border-color: var(--uv); color: #fff; opacity: .85; cursor: progress; }
+.loading > .icon { display: none; }
+.primary.loading::before, .empty.loading::before { content: ''; width: 14px; height: 14px; flex: none; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin .7s linear infinite; }
+.empty.loading { display: flex; align-items: center; justify-content: center; gap: 10px; }
+.primary, .quiet, .segmented button, .tabs button, .plain-icon, .camera { transition: background-color .15s, border-color .15s, color .15s, box-shadow .15s; }
+.primary:active:not(:disabled), .quiet:active:not(:disabled) { transform: translateY(1px); }
 .quiet { background: var(--surface); border: 1px solid var(--line); color: var(--ink); padding: 7px 12px; min-height: 38px; }
 .quiet .icon { color: var(--uv); }
 .quiet:hover { border-color: var(--line-strong); }
@@ -257,6 +268,8 @@ table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nu
 .scen-group h3 { font-size: 12.5px; font-weight: 500; color: var(--muted); }
 .scen-note { margin: -4px 0 10px; }
 .compare-table td.pending { color: var(--muted); font-size: 12.5px; }
+/* A shimmering bar stands in for a number still on its way. */
+.skeleton { display: inline-block; width: 52px; height: 10px; border-radius: 5px; vertical-align: middle; background: linear-gradient(90deg, var(--wash) 30%, var(--line) 50%, var(--wash) 70%) var(--wash); background-size: 300% 100%; animation: shimmer 1.2s ease-in-out infinite; }
 .scen { display: grid; grid-template-columns: 16px minmax(0, 1fr); align-items: center; gap: 10px; padding: 7px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); cursor: pointer; }
 .scen:hover { border-color: var(--line-strong); }
 .scen:has(:checked) { background: var(--uv-wash); border-color: var(--uv); }
@@ -363,6 +376,9 @@ dialog::backdrop { background: rgb(23 41 59 / .45); }
 @media (min-width: 1081px) {
   .split { grid-template-columns: 316px minmax(0, 1fr); gap: 20px; }
   .split.wide { grid-template-columns: 440px minmax(0, 1fr); }
+  /* The settings stay in view while the results scroll; no scrollbar of their own. A column taller than the window
+     scrolls with the page until its bottom is in view, then stays (main.js sets --stick). */
+  .settings { position: sticky; top: var(--stick, 72px); }
   .scene-card { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); }
   .scene-card.no-calc { grid-template-columns: auto minmax(0, 1fr); }
   .scene-card.no-calc > div:first-child { padding: 10px 40px; }
@@ -406,7 +422,16 @@ dialog::backdrop { background: rgb(23 41 59 / .45); }
 @media (max-width: 600px) {
   .checks { padding-left: 0; }
 }
-@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes sweep { from { background-position: -60% 0; } to { background-position: 160% 0; } }
+@keyframes shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
+/* With reduced motion: no slides or shimmer; spinners turn slowly so there is still a sign of work. */
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after { transition: none !important; }
+  .results.busy::before, .skeleton { animation: none; }
+  .results.busy::before { background: var(--uv); opacity: .5; }
+  .primary.loading::before, .empty.loading::before { animation-duration: 2.4s; }
+}
 @media print {
   .top, .settings, .tabs, .export, .toast, .camera { display: none !important; }
   body { background: #fff; }

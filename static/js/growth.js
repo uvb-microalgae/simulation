@@ -52,6 +52,7 @@ export function growthView({params, defaults, presets}) {
     const stale = !same(ranWith);
     runButton.lastChild.textContent = busy ? 'Running simulation...' : 'Run Simulation';
     runButton.disabled = compareButton.disabled = busy;
+    runButton.classList.toggle('loading', busy);
     status.replaceChildren(...(busy ? [] : stale && ranWith ? ['Adjust parameters and click ', h('strong', {text: 'Run Simulation'}), '.'] : []));
     results.classList.toggle('stale', Boolean(ranWith) && stale && !busy);
   }
@@ -91,7 +92,7 @@ export function growthView({params, defaults, presets}) {
   const exporter = (name, text, fn) => h('button', {type: 'button', class: 'quiet', onclick: () => single ? fn() : toast('Run the simulation first.', true)}, icon(name), text);
   const exportBar = h('div', {class: 'export'}, h('span', null, icon('download'), 'Export:'),
     exporter('filetype-csv', 'Time-Series CSV', exportSeries), exporter('table', 'Summary CSV', exportSummary));
-  const results = h('section', {class: 'results'}, error, h('p', {class: 'empty', text: 'Running simulation...'}));
+  const results = h('section', {class: 'results'}, error, h('p', {class: 'empty loading', text: 'Running simulation...'}));
 
   async function run(key) {
     if (busy) return;

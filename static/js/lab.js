@@ -252,7 +252,9 @@ export function labView(meta) {
     }
     const tab = state.tab, shown = result;
     let data;
+    const slow = setTimeout(() => results.classList.add('busy'), 200);
     try { data = await getSpectra(); } catch (e) { if (e.name !== 'AbortError') toast(e.message, true); return; }
+    finally { clearTimeout(slow); results.classList.remove('busy'); }
     if (state.tab !== tab || result !== shown) return;
     const [kind, axis, final, change, label] = tab === 'ms' ? ['mass_spec', 'm_z', mass, massDiff, 'Mass Spec'] : ['ftir', 'wavenumbers', ftir, ftirDiff, 'FT-IR'];
     const one = chosen(data.runs);

@@ -136,6 +136,7 @@ export function scenariosView(meta) {
     hint.textContent = `${picked.length} of ${list.length} picked`;
     mineBox.checked = setup.filters.length > 0 && mine.on;
     const rows = shownRows(), loaded = rows.filter(r => r.run);
+    results.classList.toggle('busy', rows.some(r => r.busy));
     const enough = rows.length >= 2;
     empty.hidden = enough;
     for (const node of [summary, exportBar, tabs, note, chartHost]) node.hidden = !enough;
@@ -151,7 +152,7 @@ export function scenariosView(meta) {
         const nums = loaded.map(value), hi = Math.max(...nums), lo = Math.min(...nums), mark = loaded.length > 1 && hi !== lo;
         return h('tr', null, h('th', {scope: 'row', text: label}),
           rows.map(r => {
-            if (!r.run) return h('td', {class: 'value pending', text: r.busy ? 'Loading\u2026' : '\u2014'});
+            if (!r.run) return h('td', {class: 'value pending'}, r.busy ? h('span', {class: 'skeleton', role: 'img', 'aria-label': 'Loading'}) : '\u2014');
             const v = value(r);
             return h('td', {class: 'value'}, text(r),
               mark && v === hi ? h('span', {class: 'rank', title: 'Highest in this row'}, icon('arrow-up-short')) : null,

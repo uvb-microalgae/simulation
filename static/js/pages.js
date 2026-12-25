@@ -94,25 +94,29 @@ export function measuredView() {
     select.value = state.band;
     return select;
   }
+  let results;
   const root = h('div', null, h('h1', {class: 'sr', text: 'Real Thesis FT-IR Spectra (Experimental Data)'}),
     h('div', {class: 'split wide'},
       h('aside', {class: 'settings'}, h('section', null, h('h2', null, icon('table'), 'Band strength by condition'),
         h('label', {class: 'field'}, h('span', {text: 'Band'}), bandSelect()), bandNote, grid,
         h('p', {class: 'hint', text: 'Underlined cells have a full spectrum. Click up to three to plot them, or show all 28.'}),
         h('p', {class: 'hint', text: 'IF: interference filter. WG, GG: Schott cut-off filters. TR: total radiation.'}))),
-      h('section', {class: 'results'}, h('div', {class: 'row end'}, show = segmented('Spectra', [[false, 'Picked'], [true, 'All 28']], state.all, v => { state.all = v; draw(); }),
+      results = h('section', {class: 'results'}, h('div', {class: 'row end'}, show = segmented('Spectra', [[false, 'Picked'], [true, 'All 28']], state.all, v => { state.all = v; draw(); }),
         segmented('Vertical scale', [[true, 'Scaled to own peak'], [false, 'Raw absorbance']], state.scaled, v => { state.scaled = v; draw(); })), clipped, chart,
         h('div', {class: 'export'}, h('span', null, icon('download'), 'Export:'),
           h('button', {type: 'button', class: 'quiet', onclick: exportBands}, icon('table'), 'Summary CSV'),
           h('button', {type: 'button', class: 'quiet', onclick: exportSpectra}, icon('graph-up'), 'FT-IR CSV')))));
   root.onshow = async () => {
     if (spectra) return;
+    results.classList.add('busy');
+    if (!grid.firstChild) grid.replaceChildren(h('p', {class: 'empty loading', text: 'Loading...'}));
     try {
       const [a, b] = await Promise.all([api('/api/real-ftir'), api('/api/measured-bands')]);
       spectra = a; table = new Map(b.rows.map(r => [r.sample, r.values]));
       state.picked = state.picked.filter(id => spectra.spectra[id]);
       draw();
     } catch (e) { if (e.name !== 'AbortError') grid.replaceChildren(h('p', {class: 'error', text: e.message})); }
+    finally { results.classList.remove('busy'); }
   };
   return root;
 }

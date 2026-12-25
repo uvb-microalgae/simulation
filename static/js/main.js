@@ -34,4 +34,17 @@ async function start() {
   addEventListener('hashchange', show);
   show();
 }
+// Where each settings column sticks: just under the header, or, when it is taller than the window, with its bottom at the window's bottom.
+const GAP = 16;
+function placeSettings() {
+  const header = document.querySelector('.top')?.offsetHeight ?? 0;
+  for (const aside of document.querySelectorAll('.settings')) {
+    if (!aside.offsetHeight) continue;
+    aside.style.setProperty('--stick', `${Math.min(header + GAP, innerHeight - aside.offsetHeight - GAP)}px`);
+  }
+}
+const sizes = new ResizeObserver(placeSettings);
+new MutationObserver(() => document.querySelectorAll('.settings').forEach(aside => sizes.observe(aside))).observe(host, {childList: true});
+addEventListener('resize', placeSettings);
+
 start();
