@@ -14,11 +14,16 @@ An interactive web application for simulating the effects of UV-B radiation on m
 
 ## Features
 
-- **Interactive Parameter Controls** — Adjust 19 simulation parameters via sliders
-- **Real-time Simulation** — ODE-based model solves in ~2 seconds
-- **6 Interactive Charts** — Environmental forcing, PSII dynamics, DNA damage, biomass growth, cellular components, and FT-IR spectra
-- **Scenario Comparison** — Compare two parameter sets side-by-side
-- **Quick Presets** — Standard, High UV-B, No UV-B, Impaired/Enhanced Repair
+- **Experiment** — Set the lamp, pick any of 14 filters and an exposure time. Results update as you change them, always next to a no-UV control. Tabs: Overview, Simulation, FT-IR Analysis, Mass Spectrometry, Report
+- **Scenarios** — Compare two to four of the Elsayed et al. (2015) scenarios side by side, next to your own experiment
+- **Growth over days** — The multi-day model with all 19 parameters, five presets, and a comparison with a preset or a kept run
+- **Measured data** — FT-IR band readings and the full spectra from the thesis
+- **Model and sources** — Equations, filters, FT-IR bands, the laboratory, references and the paper
+- **Export** — Time-series, summary and FT-IR CSV files, and a PNG of every chart
+
+## Front end
+
+Plain HTML, CSS and JavaScript modules with no build step: `templates/index.html`, `static/style.css` and `static/js/`. The charts are drawn by `static/js/chart.js`. The paper's scenarios are the `SAYED_PRESETS` list in `app.py`.
 
 ## Model
 

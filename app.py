@@ -1,6 +1,9 @@
 import os
+import csv
 import json
+import math
 import secrets
+from functools import lru_cache, wraps
 import numpy as np
 from flask import Flask, render_template, request, jsonify, session, redirect, url_for
 from uvb_sim import UVBSimulation, FTIRGenerator, MassSpecGenerator
@@ -59,6 +62,19 @@ SAYED_PRESETS = [
      "lamp_power": 0.0, "filter": "IF-280nm", "exposure_minutes": 960},
 ]
 
+MAX_EXPOSURE_MINUTES = 72 * 60
+
+# Column headings exactly as they are spelled in thesis_ftir_raw_data.csv.
+BAND_COLUMNS = {
+    'Carbohydrates (1200-900)': 'carbohydrate',
+    'Nucliec acidPo2 (1270-1084)': 'nucleic_acid',
+    'Amid I (1690-1600)': 'amide_1',
+    'Amid II (1575-1480)': 'amide_2',
+    'Lipid (2943-2902)': 'lipid',
+    'Amid A (3646-3026)': 'amide_a',
+    'Phospholipid (1708-1760/1735)': 'phospholipid',
+}
+
 # ─── Advanced mode parameter metadata (unchanged) ───
 PARAM_META = {
     'I_par_max':      {'label': 'Peak PAR',                  'unit': 'umol/m\u00b2/s', 'min': 50,    'max': 2000,  'step': 10,    'group': 'environment'},
@@ -107,7 +123,6 @@ def get_defaults():
 
 
 def require_auth(f):
-    from functools import wraps
     @wraps(f)
     def decorated(*args, **kwargs):
         if not session.get('authenticated'):
@@ -154,6 +169,7 @@ def api_experiment_meta():
         'filters': FILTERS,
         'exposure_times': EXPOSURE_TIMES,
         'elsayed_presets': SAYED_PRESETS,
+        'max_exposure_minutes': MAX_EXPOSURE_MINUTES,
     })
 
 
@@ -168,6 +184,24 @@ def api_real_ftir():
         return jsonify(json.load(f))
 
 
+@app.route('/api/measured-bands')
+@require_auth
+def api_measured_bands():
+    """Return the thesis FT-IR band absorbances, one row per condition and exposure time."""
+    path = os.path.join(_DATA_DIR, 'thesis_ftir_raw_data.csv')
+    if not os.path.exists(path):
+        return jsonify({'error': 'Measured band data not available'}), 404
+    rows = []
+    with open(path, newline='', encoding='utf-8-sig') as f:
+        for row in csv.DictReader(f):
+            values = {}
+            for column, key in BAND_COLUMNS.items():
+                text = (row.get(column) or '').strip()
+                values[key] = float(text) if text else None
+            rows.append({'sample': row['Sample'].replace(' ', ''), 'values': values})
+    return jsonify({'rows': rows})
+
+
 @app.route('/api/dose-response')
 @require_auth
 def api_dose_response():
@@ -179,8 +213,12 @@ def api_dose_response():
         return jsonify(json.load(f))
 
 
+@lru_cache(maxsize=128)
 def _run_one(lamp_irradiance, filter_key, exposure_minutes):
-    """Run simulation for one filter + duration combination, return packaged result."""
+    """Run simulation for one filter + duration combination, return packaged result.
+
+    The model is deterministic, so results are cached. Callers must copy, not mutate.
+    """
     filt = FILTERS.get(filter_key)
     if filt is None:
         # Treat as Control if filter is missing or None
@@ -267,6 +305,8 @@ def api_experiment():
         if lamp_input_mode == 'wattage':
             lamp_watts = float(body.get('lamp_watts', 200))
             illum_area_m2 = float(body.get('illum_area_m2', 0.1))  # default 0.1 m²
+            if not illum_area_m2 > 0:
+                return jsonify({'error': 'Illuminated area must be greater than 0'}), 400
             lamp_irradiance = lamp_watts / illum_area_m2
         else:
             lamp_irradiance = float(body.get('lamp_power', 0.9))
@@ -286,13 +326,23 @@ def api_experiment():
         if invalid:
             return jsonify({'error': f'Unknown filter(s): {invalid}'}), 400
 
+        if not (math.isfinite(lamp_irradiance) and lamp_irradiance >= 0):
+            return jsonify({'error': 'Lamp irradiance must be 0 or more'}), 400
+        if not 0 <= exposure_minutes <= MAX_EXPOSURE_MINUTES:
+            return jsonify({'error': f'Exposure must be between 0 and {MAX_EXPOSURE_MINUTES // 60} hours'}), 400
+
+        # The spectra are most of the payload; live updates leave them out.
+        skip = () if body.get('spectra', True) else ('ftir', 'mass_spec')
+
+        def run(filter_key):
+            result = _run_one(lamp_irradiance, filter_key, exposure_minutes)
+            return {k: v for k, v in result.items() if k not in skip}
+
         # Run all selected filters
-        runs = []
-        for fk in filters_arg:
-            runs.append(_run_one(lamp_irradiance, fk, exposure_minutes))
+        runs = [run(fk) for fk in filters_arg]
 
         # Always include a Control run (no UV) at same duration
-        control_run = _run_one(lamp_irradiance, None, exposure_minutes)
+        control_run = run(None)
         control_run['filter'] = 'Control (no UV)'
 
         return jsonify({
@@ -322,32 +372,37 @@ def api_meta():
     })
 
 
+@lru_cache(maxsize=32)
+def _run_days(params):
+    """Run the multi-day model for a tuple of (name, value) overrides, return packaged result."""
+    results = UVBSimulation(dict(params)).run()
+    ftir_gen = FTIRGenerator()
+    spectrum = ftir_gen.generate_spectrum(
+        results['C_prot'][-1], results['C_lip'][-1], results['C_carb'][-1]
+    )
+    data = results_to_json(results)
+    data['ftir_wavenumbers'] = ftir_gen.params['wavenumbers'].tolist()
+    data['ftir_absorbance'] = spectrum.tolist()
+    data['summary'] = {
+        'final_biomass': round(float(results['B'][-1]), 4),
+        'max_dna_damage': round(float(np.max(results['D'])), 4),
+        'min_psii': round(float(np.min(results['P'])), 4),
+        'final_protein': round(float(results['C_prot'][-1]), 4),
+        'final_lipid': round(float(results['C_lip'][-1]), 4),
+        'final_carb': round(float(results['C_carb'][-1]), 4),
+    }
+    return data
+
+
+def _clean_params(params):
+    return tuple(sorted((k, float(v)) for k, v in (params or {}).items() if k in PARAM_META))
+
+
 @app.route('/api/simulate', methods=['POST'])
 @require_auth
 def api_simulate():
     try:
-        user_params = request.json or {}
-        clean = {k: float(v) for k, v in user_params.items() if k in PARAM_META}
-        sim = UVBSimulation(clean)
-        results = sim.run()
-
-        ftir_gen = FTIRGenerator()
-        spectrum = ftir_gen.generate_spectrum(
-            results['C_prot'][-1], results['C_lip'][-1], results['C_carb'][-1]
-        )
-
-        data = results_to_json(results)
-        data['ftir_wavenumbers'] = ftir_gen.params['wavenumbers'].tolist()
-        data['ftir_absorbance'] = spectrum.tolist()
-        data['summary'] = {
-            'final_biomass': round(float(results['B'][-1]), 4),
-            'max_dna_damage': round(float(np.max(results['D'])), 4),
-            'min_psii': round(float(np.min(results['P'])), 4),
-            'final_protein': round(float(results['C_prot'][-1]), 4),
-            'final_lipid': round(float(results['C_lip'][-1]), 4),
-            'final_carb': round(float(results['C_carb'][-1]), 4),
-        }
-        return jsonify(data)
+        return jsonify(_run_days(_clean_params(request.json)))
     except RuntimeError as e:
         return jsonify({'error': str(e)}), 422
     except Exception as e:
@@ -359,32 +414,8 @@ def api_simulate():
 def api_compare():
     try:
         body = request.json or {}
-        results = {}
-        for key in ['scenario_a', 'scenario_b']:
-            params = body.get(key, {})
-            clean = {k: float(v) for k, v in params.items() if k in PARAM_META}
-            sim = UVBSimulation(clean)
-            res = sim.run()
-
-            ftir_gen = FTIRGenerator()
-            spectrum = ftir_gen.generate_spectrum(
-                res['C_prot'][-1], res['C_lip'][-1], res['C_carb'][-1]
-            )
-
-            data = results_to_json(res)
-            data['ftir_wavenumbers'] = ftir_gen.params['wavenumbers'].tolist()
-            data['ftir_absorbance'] = spectrum.tolist()
-            data['summary'] = {
-                'final_biomass': round(float(res['B'][-1]), 4),
-                'max_dna_damage': round(float(np.max(res['D'])), 4),
-                'min_psii': round(float(np.min(res['P'])), 4),
-                'final_protein': round(float(res['C_prot'][-1]), 4),
-                'final_lipid': round(float(res['C_lip'][-1]), 4),
-                'final_carb': round(float(res['C_carb'][-1]), 4),
-            }
-            results[key] = data
-
-        return jsonify(results)
+        return jsonify({key: _run_days(_clean_params(body.get(key)))
+                        for key in ('scenario_a', 'scenario_b')})
     except RuntimeError as e:
         return jsonify({'error': str(e)}), 422
     except Exception as e:
