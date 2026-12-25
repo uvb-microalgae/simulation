@@ -1,4 +1,4 @@
-// Compare Scenarios: tick two to four of the paper's scenarios and read them side by side.
+// Compare Scenarios: tick any of the paper's seven scenarios (and your own experiment) and read them side by side.
 import {h, s, api, load, save, segmented} from './util.js';
 import {lineChart} from './chart.js';
 import {icon} from './icons.js';
@@ -7,7 +7,6 @@ import {CURVES, hourTicks, LAB_DEFAULTS} from './lab.js';
 // One fixed colour per scenario (validated categorical order); the no-UV scenario keeps the control's dashed ink.
 const COLORS = ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17'];
 const INK = '#1f2a37';
-const MAX = 4;
 const MINE = 'mine';
 const hoursText = m => m < 60 ? `${m} min` : `${Number((m / 60).toFixed(2))}h`;
 const pct = v => v + '%';
@@ -30,7 +29,7 @@ function parts(label) {
 export function scenariosView({elsayed_presets: presets}) {
   const list = presets.map((p, i) => ({id: i, ...parts(p.label), lamp: p.lamp_power, filter: p.filter, minutes: p.exposure_minutes,
     color: p.lamp_power > 0 ? COLORS[i % COLORS.length] : INK, dash: !(p.lamp_power > 0)}));
-  let picked = load('comparePicked', [0, 1, 2]).filter(i => list[i]).slice(0, MAX);
+  let picked = load('comparePicked', [0, 1, 2]).filter(i => list[i]);
   let metric = load('compareMetric', 'P');
   const runs = new Map(), mineCache = new Map();
 
@@ -52,6 +51,9 @@ export function scenariosView({elsayed_presets: presets}) {
   const cards = list.map((r, i) => h('label', {class: 'scen'}, boxes[i], swatch(r),
     h('span', null, h('small', {text: r.tag}), h('strong', {text: r.name}), h('span', {text: r.detail}))));
   const hint = h('p', {class: 'scen-hint'});
+  const pickAll = h('div', {class: 'row all scen-all'}, hint,
+    h('button', {type: 'button', class: 'text', text: 'Select all', onclick: () => setPicked(list.map(r => r.id))}),
+    h('button', {type: 'button', class: 'text', text: 'Clear', onclick: () => setPicked([])}));
   const mineBox = h('input', {type: 'checkbox', class: 'sr', onchange: () => { mine.on = mineBox.checked; save('compareMine', mine); draw(); }});
   const mineName = h('strong'), mineDetail = h('span');
   const mineCard = h('label', {class: 'scen mine'}, mineBox, swatch({color: INK}), h('span', null, h('small', {text: 'Your experiment'}), mineName, mineDetail));
@@ -81,7 +83,11 @@ export function scenariosView({elsayed_presets: presets}) {
     if (key === mineKey) { mineRun = data.runs[0]; draw(); }
   }
   function toggle(id) {
-    picked = picked.includes(id) ? picked.filter(x => x !== id) : picked.length < MAX ? [...picked, id] : picked;
+    setPicked(picked.includes(id) ? picked.filter(x => x !== id) : [...picked, id]);
+  }
+  function setPicked(next) {
+    // Kept in the paper's order, so columns do not jump around as boxes are ticked.
+    picked = list.map(r => r.id).filter(i => next.includes(i));
     save('comparePicked', picked);
     draw();
     fetchPicked().catch(fail);
@@ -110,12 +116,8 @@ export function scenariosView({elsayed_presets: presets}) {
   function draw() {
     boxes.forEach((box, i) => {
       box.checked = picked.includes(i);
-      const locked = !box.checked && picked.length >= MAX;
-      box.disabled = locked;
-      cards[i].classList.toggle('locked', locked);
-      cards[i].title = locked ? 'Up to 4 scenarios at a time' : '';
     });
-    hint.textContent = `${picked.length} of ${MAX} picked`;
+    hint.textContent = `${picked.length} of ${list.length} picked`;
     if (setup) mineBox.checked = setup.filters.length > 0 && mine.on;
     const withMine = !!setup && setup.filters.length > 0 && mine.on;
     const wanted = picked.length + (withMine ? 1 : 0);
@@ -126,7 +128,7 @@ export function scenariosView({elsayed_presets: presets}) {
     for (const node of [table.parentNode, tabs, chartHost]) node.hidden = !enough || shown.length < 2;
     if (!enough || shown.length < 2) return;
 
-    table.replaceChildren(h('table', {class: 'compare-table'},
+    table.replaceChildren(h('table', {class: 'compare-table' + (shown.length > 5 ? ' many' : '')},
       h('thead', null, h('tr', null, h('th', {scope: 'col'}),
         shown.map(r => h('th', {scope: 'col'}, h('div', {class: 'col-head'},
           h('span', null, h('small', null, swatch(r), h('span', {text: r.tag})), h('strong', {text: r.name})),
@@ -150,7 +152,7 @@ export function scenariosView({elsayed_presets: presets}) {
   const root = h('div', {class: 'split'},
     h('h1', {class: 'sr', text: 'Compare Scenarios'}),
     h('aside', {class: 'settings', 'aria-label': 'Scenarios to compare'},
-      h('section', null, h('h2', null, icon('layout-split'), 'Compare Scenarios'), h('div', {class: 'mine-wrap'}, mineCard, minePickRow), hint, h('div', {class: 'scen-list'}, cards))),
+      h('section', null, h('h2', null, icon('layout-split'), 'Compare Scenarios'), h('div', {class: 'mine-wrap'}, mineCard, minePickRow), pickAll, h('div', {class: 'scen-list'}, cards))),
     results);
   setup = readSetup();
   drawMineCard();
