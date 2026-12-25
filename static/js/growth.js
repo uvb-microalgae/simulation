@@ -78,7 +78,7 @@ export function growthView({params, defaults, presets}) {
     ['P', chart('Photosynthetic Capacity', 'Functional PSII fraction, 1 is fully working', {yDomain: [0, 1.04]})], ['D', chart('DNA Integrity', 'Left after repair, model units')],
     ['B', chart('Microalgae Growth', 'Relative to 1 at the start')], ['C_prot', chart('Proteins', 'Starts at 0.5')],
     ['C_lip', chart('Lipids', 'Starts at 0.2')], ['C_carb', chart('Carbohydrates', 'Starts at 0.3')]];
-  const ftir = lineChart({...WAVE, title: 'FT-IR Spectrum (Final State)', yLabel: 'Built from the final protein, lipid and carbohydrate levels, not measured', height: 300, key: true});
+  const ftir = lineChart({...WAVE, title: 'FT-IR Spectrum (Final State)', yLabel: 'Built from the final protein, lipid and carbohydrate levels, not measured', height: 260, key: true});
   const results = h('section', {class: 'results'}, error, h('p', {class: 'empty', text: 'Running simulation...'}));
 
   async function run(key) {

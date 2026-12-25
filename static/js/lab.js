@@ -40,7 +40,23 @@ export const CURVES = [
 
 export function labView({filters, exposure_times: times, max_exposure_minutes: maxMinutes}) {
   const state = {...LAB_DEFAULTS, filters: [...LAB_DEFAULTS.filters], ...load('labSetup', {})};
-  let result = null, spectra = null, focus = null;
+  let result = null, focus = null;
+  // Results are kept per filter, so adding a filter fetches only that filter and removing one fetches nothing.
+  const runs = new Map(), spectraRuns = new Map();
+  const prefix = () => `${lamp()}|${state.minutes}|`;
+  function assemble(store) {
+    const at = prefix(), list = state.filters.map(f => store.get(at + f)), control = store.get(at + CONTROL);
+    return list.every(Boolean) && control ? {lamp_irradiance: lamp(), exposure_minutes: state.minutes, runs: list, control} : null;
+  }
+  async function fill(store, withSpectra, signal, limit) {
+    const at = prefix(), missing = state.filters.filter(f => !store.has(at + f));
+    if (!missing.length && store.has(at + CONTROL)) return;
+    const data = await api('/api/experiment', {...body(withSpectra), filters: missing.length ? missing : state.filters.slice(0, 1)}, signal);
+    for (const r of data.runs) store.set(at + r.filter, r);
+    store.set(at + CONTROL, data.control);
+    // Oldest first, so the settings tried most recently stay.
+    for (const old of store.keys()) { if (store.size <= limit) break; store.delete(old); }
+  }
 
   const lamp = () => state.mode === 'wattage' ? state.watts / state.area : state.irradiance;
   const body = withSpectra => ({filters: state.filters, exposure_minutes: state.minutes, lamp_mode: state.mode, spectra: withSpectra,
@@ -116,15 +132,15 @@ export function labView({filters, exposure_times: times, max_exposure_minutes: m
 
   const time = {xLabel: 'Time (hours)', xUnit: 'hours', xTicks: hourTicks};
   // The Simulation tab shows all four charts, each with its note.
-  const charts = Object.fromEntries(CURVES.map(([id, , mark, o]) => [id, lineChart({...time, ...o, icon: mark, height: id === 'cells' ? 246 : 300})]));
+  const charts = Object.fromEntries(CURVES.map(([id, , mark, o]) => [id, lineChart({...time, ...o, icon: mark, height: id === 'cells' ? 220 : 250})]));
   charts.cells.classList.add('cells');
-  const ftir = lineChart({...WAVE, title: 'Predicted FT-IR Spectra (Final State)', yLabel: 'Absorbance (a.u.)', height: 340,
+  const ftir = lineChart({...WAVE, title: 'Predicted FT-IR Spectra (Final State)', yLabel: 'Absorbance (a.u.)', height: 290,
     caption: 'Predicted FT-IR absorbance spectrum (400\u20134000 cm\u207b\u00b9) at the end of each experiment. Peaks correspond to chemical bonds (proteins ~1650, lipids ~2925, carbs ~1050). Compare the filter spectra against the Control (dashed) to see UV-induced biochemical changes.'});
-  const ftirDiff = lineChart({...WAVE, title: 'FT-IR Difference (Final \u2212 Initial)', yLabel: 'Absorbance Change', height: 280, zeroLine: true, fill: 'line',
+  const ftirDiff = lineChart({...WAVE, title: 'FT-IR Difference (Final \u2212 Initial)', yLabel: 'Absorbance Change', height: 230, zeroLine: true, fill: 'line',
     caption: 'Difference between the final and initial FT-IR spectrum (Final \u2212 Initial) for the first selected filter. Positive peaks = compound increased, negative peaks = compound decreased.'});
-  const mass = lineChart({...MASS, title: 'Predicted Mass Spectra (Final State)', yLabel: 'Intensity (a.u.)', height: 340,
+  const mass = lineChart({...MASS, title: 'Predicted Mass Spectra (Final State)', yLabel: 'Intensity (a.u.)', height: 290,
     caption: 'Predicted mass spectrum (m/z 100\u20131000). Peaks correspond to fragment masses of proteins (300, 450), lipids (200, 550), and carbohydrates (180, 360). Compare each filter\u2019s final spectrum to the Control (dashed).'});
-  const massDiff = lineChart({...MASS, title: 'Mass Spec Difference (Final \u2212 Initial)', yLabel: 'Intensity Change', height: 280, zeroLine: true, fill: 'sign',
+  const massDiff = lineChart({...MASS, title: 'Mass Spec Difference (Final \u2212 Initial)', yLabel: 'Intensity Change', height: 230, zeroLine: true, fill: 'sign',
     caption: 'Difference between final and initial mass spectra for the first selected filter. Green = increased, red = decreased.'});
   const bandCards = cards => h('div', {class: 'band-cards'}, cards.map(([name, what]) => h('div', null, h('strong', {text: name}), h('span', {text: what}))));
 
@@ -161,12 +177,13 @@ export function labView({filters, exposure_times: times, max_exposure_minutes: m
 
   const run = latest(async signal => {
     if (!state.filters.length) { result = null; error.hidden = true; render(); return; }
-    results.classList.add('busy');
-    // Very strong lamps take the model several seconds; say so rather than look stuck.
-    const slow = setTimeout(() => { about.textContent = 'Running experiment...'; }, 500);
+    const ready = assemble(runs);
+    if (ready) { result = ready; error.hidden = true; render(); return; }
+    // Only a slow answer dims the results; very strong lamps take the model several seconds.
+    const slow = setTimeout(() => { results.classList.add('busy'); about.textContent = 'Running experiment...'; }, 400);
     try {
-      result = await api('/api/experiment', body(false), signal);
-      spectra = null;
+      await fill(runs, false, signal, 400);
+      result = assemble(runs);
       error.hidden = true;
       render();
     } catch (e) {
@@ -174,14 +191,12 @@ export function labView({filters, exposure_times: times, max_exposure_minutes: m
       render();
       error.textContent = e.message;
       error.hidden = false;
-    } finally { clearTimeout(slow); }
-    results.classList.remove('busy');
-  }, 90);
+    } finally { clearTimeout(slow); results.classList.remove('busy'); }
+  }, 60);
 
   async function getSpectra() {
-    const ask = JSON.stringify(body(true));
-    if (spectra?.key !== ask) spectra = {key: ask, data: await api('/api/experiment', body(true))};
-    return spectra.data;
+    await fill(spectraRuns, true, undefined, 60);
+    return assemble(spectraRuns);
   }
 
   function pick(id) { focus = focus === id ? null : id; render(); }
@@ -240,7 +255,7 @@ export function labView({filters, exposure_times: times, max_exposure_minutes: m
     const tab = state.tab;
     let data;
     try { data = await getSpectra(); } catch (e) { if (e.name !== 'AbortError') toast(e.message, true); return; }
-    if (state.tab !== tab || data !== spectra?.data) return;
+    if (state.tab !== tab || !data || !result) return;
     const [kind, axis, final, change, label] = tab === 'ms' ? ['mass_spec', 'm_z', mass, massDiff, 'Mass Spec'] : ['ftir', 'wavenumbers', ftir, ftirDiff, 'FT-IR'];
     const one = data.runs[0];
     final.update([...data.runs, data.control].map(r => toLine(r, r[kind][axis], r[kind].final)), focus);

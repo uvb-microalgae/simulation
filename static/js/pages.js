@@ -22,7 +22,7 @@ const shade = f => { const a = [236, 243, 238], b = [22, 92, 58]; return `rgb(${
 export function measuredView() {
   const state = {band: 'amide_1', picked: ['IF280-30min', 'IF320-30min'], scaled: true, all: false, ...load('measured', {})};
   const grid = h('div'), clipped = h('p', {class: 'warn-note'}), bandNote = h('p', {class: 'hint'});
-  const chart = lineChart({title: TITLE, yLabel: 'Absorbance (a.u.)', height: 440, xLabel: 'Wavenumber (cm\u207b\u00b9)', xUnit: 'cm\u207b\u00b9',
+  const chart = lineChart({title: TITLE, yLabel: 'Absorbance (a.u.)', height: 380, xLabel: 'Wavenumber (cm\u207b\u00b9)', xUnit: 'cm\u207b\u00b9',
     reverseX: true, xDomain: [400, 4000], key: true, bandSpace: 40,
     bands: [{name: 'Amide A', from: 3646, to: 3026}, {name: 'Lipid', from: 2943, to: 2902}, {name: 'Amide I', from: 1690, to: 1600}, {name: 'Amide II', from: 1575, to: 1480}, {name: 'Carbohydrate', from: 1200, to: 900}],
     caption: '28 actual FT-IR spectra measured in the thesis lab using a JASCO spectrometer. Use this to compare simulation predictions with real experimental data.'});

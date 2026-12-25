@@ -626,3 +626,73 @@ legend .art path + path { stroke: var(--muted); }
 .against { font-size: 13.5px; color: var(--muted); margin: 0 0 8px; }
 .against:empty { display: none; }
 .against strong { color: var(--ink); font-weight: 600; }
+
+/* ── Compact (final layer) ──
+   Smaller type and spacing everywhere, and the settings column scrolls with the page
+   instead of staying pinned with its own scroll bar. Later rules win over everything above. */
+@media (min-width: 721px) { :root { --bar: 50px; } }
+body { font-size: 14px; }
+h1 { font-size: 24px; }
+.top { min-height: var(--bar); }
+.brand { font-size: 15px; }
+.top nav a, .top.before nav a { font-size: 14px; padding-top: 13px; padding-bottom: 12px; }
+#view { max-width: 1320px; padding: 18px 24px 56px; }
+@media (min-width: 1081px) { .split { grid-template-columns: 316px minmax(0, 1fr); gap: 20px; } }
+.settings { position: static; max-height: none; overflow: visible; border-radius: 12px; }
+.runbar { position: static; padding: 12px 16px 14px; }
+.settings section { padding: 14px 16px 16px; gap: 9px; }
+.settings section > h2 { font-size: 15.5px; min-height: 22px; margin-bottom: 6px; gap: 8px; }
+.settings section > h2 .icon { width: 17px; height: 17px; }
+.settings details { padding: 10px 16px; }
+.settings details > summary { font-size: 15px; min-height: 24px; }
+.field-label { font-size: 13.5px; }
+.choice { padding: 7px 6px 5px; font-size: 13px; }
+.choice .art { transform: scale(.85); margin: -3px 0; }
+.big .field-box input { font-size: 24px; padding: 4px 10px; }
+.big.stepped .field-box input { width: 104px; }
+.time .big.stepped .field-box input { width: 84px; }
+.big.stepped .step { width: 30px; height: 30px; }
+/* Two chips a row, so every filter name fits. */
+.filter-list .checks { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
+.filter-list .check { padding: 4px 8px; gap: 6px; font-size: 13px; overflow: hidden; }
+.filter-list .check span { overflow: hidden; text-overflow: ellipsis; }
+.filter-list legend { font-size: 13px; margin-bottom: 6px; }
+.stops button, .stops button:first-child { padding: 4px 4px; font-size: 12.5px; }
+.param { margin-top: 10px; }
+.param .field-box input { width: 72px; padding: 3px 6px; }
+.results > .tabs, .tabs { margin: 0 0 12px; }
+.results > .tabs button, .tabs button { padding: 8px 11px; font-size: 14px; gap: 6px; }
+.overview > .about, .summary .about { font-size: 14.5px; padding-bottom: 10px; }
+.overview .scene-card { margin-bottom: 12px; }
+.scene-card > div { padding: 6px 18px; gap: 12px; }
+.scene-card .art { transform: scale(.8); margin: -10px -8px; }
+.scene-card > div > div > strong { font-size: 22px; }
+.scene-card p, .scene-card span { font-size: 13px; }
+.outcomes th, .outcomes td { padding: 7px 8px; }
+.outcomes thead th { font-size: 12.5px; padding-top: 9px; padding-bottom: 6px; }
+.outcomes td { font-size: 13.5px; }
+.outcomes td.value { font-size: 15px; font-weight: 600; min-width: 72px; }
+.export .quiet { min-height: 30px; padding: 4px 10px; font-size: 13px; }
+.stat { padding: 11px 14px; }
+.stat > span { font-size: 13px; }
+.stat strong { font-size: 19px; }
+.stat p strong { font-size: 16px; }
+.stat small { font-size: 12px; }
+.chart-grid { gap: 12px; }
+.chart { padding: 11px 14px; border-radius: 10px; }
+.chart h3 { font-size: 14px; }
+.chart figcaption p, .caption { font-size: 12.5px; }
+.scen { padding: 7px 12px; gap: 10px; border-radius: 10px; }
+.scen strong { font-size: 14px; }
+.scen small, .scen > span > span { font-size: 12px; }
+.scen-list { gap: 6px; }
+.compare-table th, .compare-table td { padding: 7px 12px; }
+.compare-table thead th { padding-top: 11px; padding-bottom: 9px; }
+.compare-table td { font-size: 13.5px; }
+.compare-table td.value { font-size: 15px; }
+.compare-table tbody th { font-size: 13px; }
+.heat td > * { height: 25px; font-size: 12px; }
+.page-card { padding: 22px 28px 28px; }
+.page-title { font-size: 18px; margin-bottom: 14px; }
+.docs h3 { font-size: 16px; }
+.runbar { border-radius: 0 0 12px 12px; }

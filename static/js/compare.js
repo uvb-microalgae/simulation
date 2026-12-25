@@ -32,7 +32,7 @@ export function scenariosView({elsayed_presets: presets}) {
     color: p.lamp_power > 0 ? COLORS[i % COLORS.length] : INK, dash: !(p.lamp_power > 0)}));
   let picked = load('comparePicked', [0, 1, 2]).filter(i => list[i]).slice(0, MAX);
   let metric = load('compareMetric', 'P');
-  const runs = new Map();
+  const runs = new Map(), mineCache = new Map();
 
   // ── Your experiment: the settings last used on the Experiment page, one filter at a time ──
   const mine = {on: true, filter: null, ...load('compareMine', {})};
@@ -73,28 +73,33 @@ export function scenariosView({elsayed_presets: presets}) {
     if (!setup.filters.length) { mineRun = null; mineKey = ''; draw(); return; }
     const key = JSON.stringify(mineBody());
     if (key === mineKey && mineRun) { draw(); return; }
-    mineKey = key; mineRun = null; draw();
+    mineKey = key;
+    if (mineCache.has(key)) { mineRun = mineCache.get(key); draw(); return; }
+    mineRun = null; draw();
     const data = await api('/api/experiment', mineBody());
+    mineCache.set(key, data.runs[0]);
     if (key === mineKey) { mineRun = data.runs[0]; draw(); }
   }
   function toggle(id) {
     picked = picked.includes(id) ? picked.filter(x => x !== id) : picked.length < MAX ? [...picked, id] : picked;
     save('comparePicked', picked);
     draw();
+    fetchPicked().catch(fail);
   }
 
   // ── Right: columns, then one chart ──
   const table = h('div', {class: 'table-wrap'});
   const charts = Object.fromEntries(CURVES.filter(([id]) => id !== 'cells').map(([id, , mark, o]) =>
-    [id, lineChart({xLabel: 'Time (hours)', xUnit: 'hours', xTicks: hourTicks, ...o, icon: mark, height: 360, key: true})]));
+    [id, lineChart({xLabel: 'Time (hours)', xUnit: 'hours', xTicks: hourTicks, ...o, icon: mark, height: 300, key: true})]));
   const tabs = segmented('Chart', CURVES.filter(([id]) => id !== 'cells').map(([id, name, mark]) => [id, [icon(mark), name]]), metric,
     v => { metric = v; save('compareMetric', metric); draw(); }, 'tabs');
   const chartHost = h('div', null, Object.values(charts));
   const empty = h('p', {class: 'empty', text: 'Tick at least two scenarios to compare them side by side.'});
   const results = h('section', {class: 'results compare', 'aria-label': 'Comparison'}, empty, h('div', {class: 'summary'}, table), tabs, chartHost);
 
-  async function fetchAll() {
-    await Promise.all(list.map(async r => {
+  // Only the ticked scenarios are fetched; ticking another fetches just that one.
+  async function fetchPicked() {
+    await Promise.all(picked.map(i => list[i]).map(async r => {
       if (runs.has(r.id)) return;
       const data = await api('/api/experiment', {filters: [r.filter], lamp_mode: 'irradiance', lamp_power: r.lamp, exposure_minutes: r.minutes, spectra: false});
       runs.set(r.id, data.runs[0]);
@@ -117,8 +122,9 @@ export function scenariosView({elsayed_presets: presets}) {
     const shown = [...(withMine ? [mineRow()] : []), ...picked.map(i => ({...list[i], run: runs.get(i)}))].filter(r => r.run);
     const enough = wanted >= 2;
     empty.hidden = enough;
-    for (const node of [table.parentNode, tabs, chartHost]) node.hidden = !enough || shown.length < wanted;
-    if (!enough || shown.length < wanted) return;
+    // A column still loading joins when it arrives; the others stay on screen meanwhile.
+    for (const node of [table.parentNode, tabs, chartHost]) node.hidden = !enough || shown.length < 2;
+    if (!enough || shown.length < 2) return;
 
     table.replaceChildren(h('table', {class: 'compare-table'},
       h('thead', null, h('tr', null, h('th', {scope: 'col'}),
@@ -152,7 +158,6 @@ export function scenariosView({elsayed_presets: presets}) {
   const fail = e => { if (e.name !== 'AbortError') { empty.hidden = false; empty.textContent = e.message; } };
   // Opening the page again picks up any change made on the Experiment page.
   root.onshow = () => { refreshMine().catch(fail); };
-  refreshMine().catch(fail);
-  fetchAll().catch(e => { if (e.name !== 'AbortError') { empty.hidden = false; empty.textContent = e.message; } });
+  fetchPicked().catch(fail);
   return root;
 }
