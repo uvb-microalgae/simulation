@@ -29,7 +29,7 @@ async function start() {
       h('button', {type: 'button', class: 'primary', text: 'Reload', onclick: () => location.reload()}));
     return;
   }
-  Object.assign(makers, {experiment: () => labView(experiment), scenarios: () => scenariosView(experiment), growth: () => growthView(model), measured: measuredView, sources: () => sourcesView(experiment)});
+  Object.assign(makers, {experiment: () => labView(experiment), scenarios: () => scenariosView(experiment), growth: () => growthView(model), measured: measuredView, sources: () => sourcesView(experiment, model)});
   host.replaceChildren();
   addEventListener('hashchange', show);
   show();

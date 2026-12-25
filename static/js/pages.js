@@ -1,13 +1,14 @@
 // Measured data (thesis readings) and Model and sources (the original documentation, as a page).
-import {h, num, api, load, save, segmented, toast} from './util.js';
+import {h, num, sig, api, load, save, segmented, toast, csv, fileName} from './util.js';
 import {lineChart, INK} from './chart.js';
 import {icon} from './icons.js';
+import {BANDS, bandRange, bandByKey} from './bands.js';
 
 const fromTemplate = id => document.getElementById(id).content.cloneNode(true);
 
 // Measured data: the thesis FT-IR work. A grid of conditions doubles as the picker for full spectra.
-const BANDS = [['amide_1', 'Amide I', '1690\u20131600'], ['amide_2', 'Amide II', '1575\u20131480'], ['amide_a', 'Amide A', '3646\u20133026'], ['lipid', 'Lipid', '2943\u20132902'],
-  ['carbohydrate', 'Carbohydrate', '1200\u2013900'], ['nucleic_acid', 'Nucleic acid', '1270\u20131084'], ['phospholipid', 'Phospholipid', '1760\u20131708']];
+// The chart shades every thesis band but Nucleic acid, which lies inside the Carbohydrate band.
+const CHART_BANDS = BANDS.filter(band => band.key !== 'nucleic_acid');
 const ORDER = ['Dark', 'IF280', 'IF290', 'IF300', 'IF310', 'IF320', 'IF400', 'IF420', 'WG280', 'WG295', 'WG305', 'WG320', 'GG400', 'GG420', 'TR', 'GS'];
 const NAMES = {Dark: 'Dark', TR: 'TR, total radiation', GS: 'GS'};
 const TIMES = [15, 30, 60];
@@ -20,11 +21,14 @@ const TITLE = 'Real FT-IR Spectra from Thesis Experiments';
 const shade = f => { const a = [236, 243, 238], b = [22, 92, 58]; return `rgb(${a.map((v, i) => Math.round(v + (b[i] - v) * f)).join(',')})`; };
 
 export function measuredView() {
-  const state = {band: 'amide_1', picked: ['IF280-30min', 'IF320-30min'], scaled: true, all: false, ...load('measured', {})};
+  // Raw absorbance is the default since version 2; a choice saved before then is not carried over.
+  const saved = load('measured', {});
+  if (saved.v !== 2) delete saved.scaled;
+  const state = {band: 'amide_1', picked: ['IF280-30min', 'IF320-30min'], scaled: false, all: false, ...saved, v: 2};
+  if (!bandByKey(state.band)) state.band = 'amide_1';
   const grid = h('div'), clipped = h('p', {class: 'warn-note'}), bandNote = h('p', {class: 'hint'});
   const chart = lineChart({title: TITLE, yLabel: 'Absorbance (a.u.)', height: 380, xLabel: 'Wavenumber (cm\u207b\u00b9)', xUnit: 'cm\u207b\u00b9',
-    reverseX: true, xDomain: [400, 4000], key: true, bandSpace: 40,
-    bands: [{name: 'Amide A', from: 3646, to: 3026}, {name: 'Lipid', from: 2943, to: 2902}, {name: 'Amide I', from: 1690, to: 1600}, {name: 'Amide II', from: 1575, to: 1480}, {name: 'Carbohydrate', from: 1200, to: 900}],
+    reverseX: true, xDomain: [400, 4000], key: true, bands: CHART_BANDS,
     caption: '28 actual FT-IR spectra measured in the thesis lab using a JASCO spectrometer. Use this to compare simulation predictions with real experimental data.'});
   let spectra, table, colorOf = {}, show;
 
@@ -48,8 +52,8 @@ export function measuredView() {
     // One entry in the source table is thousands of times the rest; a band reading cannot exceed a few units.
     const ok = v => v != null && v <= 5;
     const all = [...table.keys()].map(value).filter(ok), max = Math.max(...all);
-    const control = value('Control'), band = BANDS.find(b => b[0] === state.band);
-    bandNote.textContent = `Absorbance at ${band[2]} cm\u207b\u00b9. Control: ${control == null ? 'not recorded' : num(control, 3)}.`;
+    const control = value('Control'), band = bandByKey(state.band);
+    bandNote.textContent = `Absorbance at ${bandRange(band)} cm\u207b\u00b9. Control: ${control == null ? 'not recorded' : num(control, 3)}.`;
     grid.replaceChildren(h('table', {class: 'heat'},
       h('thead', null, h('tr', null, h('th', {scope: 'col', text: 'Condition'}), TIMES.map(t => h('th', {scope: 'col', text: `${t} min`})))),
       h('tbody', null, ORDER.map(c => h('tr', null, h('th', {scope: 'row', text: NAMES[c] || c.replace(/(\d)/, '-$1')}), TIMES.map(t => {
@@ -72,8 +76,21 @@ export function measuredView() {
       : [...state.picked.map(id => line(id, colorOf[id])), line('Control', INK, true)]);
   }
 
+  // Files hold the recorded values: every band for every condition, and the spectra on the chart, never scaled.
+  function exportBands() {
+    if (!table) return toast('The measured data has not loaded yet.', true);
+    csv(fileName(['thesis_ftir_bands'], 'csv'), [['sample', ...BANDS.map(b => `${b.key}_${b.from}-${b.to}`)],
+      ...[...table].map(([sample, values]) => [sample, ...BANDS.map(b => values[b.key])])]);
+  }
+  function exportSpectra() {
+    if (!spectra) return toast('The measured data has not loaded yet.', true);
+    const ids = state.all ? Object.keys(spectra.spectra).sort() : ['Control', ...state.picked];
+    csv(fileName(['thesis_ftir_spectra', state.all ? 'all' : 'picked'], 'csv'), [['wavenumber', ...ids],
+      ...spectra.wavenumbers.map((x, i) => [x, ...ids.map(id => spectra.spectra[id][i])])]);
+  }
+
   function bandSelect() {
-    const select = h('select', {'aria-label': 'Band', onchange: () => { state.band = select.value; draw(); }}, BANDS.map(([k, name, range]) => h('option', {value: k, text: `${name} (${range} cm\u207b\u00b9)`})));
+    const select = h('select', {'aria-label': 'Band', onchange: () => { state.band = select.value; draw(); }}, BANDS.map(band => h('option', {value: band.key, text: `${band.name} (${bandRange(band)} cm\u207b\u00b9)`})));
     select.value = state.band;
     return select;
   }
@@ -81,9 +98,13 @@ export function measuredView() {
     h('div', {class: 'split wide'},
       h('aside', {class: 'settings'}, h('section', null, h('h2', null, icon('table'), 'Band strength by condition'),
         h('label', {class: 'field'}, h('span', {text: 'Band'}), bandSelect()), bandNote, grid,
-        h('p', {class: 'hint', text: 'Underlined cells have a full spectrum. Click up to three to plot them, or show all 28.'}))),
+        h('p', {class: 'hint', text: 'Underlined cells have a full spectrum. Click up to three to plot them, or show all 28.'}),
+        h('p', {class: 'hint', text: 'IF: interference filter. WG, GG: Schott cut-off filters. TR: total radiation.'}))),
       h('section', {class: 'results'}, h('div', {class: 'row end'}, show = segmented('Spectra', [[false, 'Picked'], [true, 'All 28']], state.all, v => { state.all = v; draw(); }),
-        segmented('Vertical scale', [[true, 'Scaled to own peak'], [false, 'Raw absorbance']], state.scaled, v => { state.scaled = v; draw(); })), clipped, chart)));
+        segmented('Vertical scale', [[true, 'Scaled to own peak'], [false, 'Raw absorbance']], state.scaled, v => { state.scaled = v; draw(); })), clipped, chart,
+        h('div', {class: 'export'}, h('span', null, icon('download'), 'Export:'),
+          h('button', {type: 'button', class: 'quiet', onclick: exportBands}, icon('table'), 'Summary CSV'),
+          h('button', {type: 'button', class: 'quiet', onclick: exportSpectra}, icon('graph-up'), 'FT-IR CSV')))));
   root.onshow = async () => {
     if (spectra) return;
     try {
@@ -96,9 +117,21 @@ export function measuredView() {
   return root;
 }
 
-export function sourcesView({filters}) {
+// Symbols used in the equations on this page, for each adjustable parameter.
+const SYMBOLS = {I_par_max: 'I_PAR,max', I_uvb_max: 'I_UVB,max', day_length: 'L', sim_days: '', mu_max: '\u03bc_max', kr_p: 'k_r,P', kr_photo: 'k_r,photo', kr_dark: 'k_r,dark',
+  kd_par: 'k_d,P', alpha: '\u03b1', kd_dna: 'k_d,D', beta: '\u03b2', k_deg_prot_uv: 'k_deg,UV', k_syn_prot: 'k_syn,prot', k_syn_lip: 'k_syn,lip', k_syn_carb: 'k_syn,carb',
+  k_stress_lip: 'k_stress', k_metab_carb: 'k_metab', k_deg_prot_base: 'k_deg,base'};
+// "k_d,P" -> k with d,P below it.
+const symbol = text => { const [base, sub] = text.split('_'); return sub ? h('span', null, base, h('sub', {text: sub})) : text; };
+
+export function sourcesView({filters, lab_par: labPar, version}, {params, defaults}) {
   const doc = fromTemplate('sourcesDoc');
   doc.getElementById('filterRows').append(...Object.entries(filters).map(([name, f]) => h('tr', null, h('td', {text: name}), h('td', {text: f.type.replace(' Filter', '')}),
     h('td', {text: `${f.wavelength} nm`}), h('td', {text: f.transmission === 1 && name === 'IF-280nm' ? '1.00 (reference)' : String(f.transmission)}))));
+  doc.getElementById('paramRows').append(...Object.entries(params).map(([key, p]) => h('tr', null, h('td', {text: p.label}), h('td', null, symbol(SYMBOLS[key] || '')),
+    h('td', null, h('code', {text: key})), h('td', {text: sig(defaults[key])}), h('td', {text: p.unit.replace('umol', '\u00b5mol') || '\u2014'}), h('td', {text: `${sig(p.min)} to ${sig(p.max)}`}))));
+  for (const cell of doc.querySelectorAll('[data-band]')) { const band = bandByKey(cell.dataset.band); cell.textContent = `${band.name} (${bandRange(band)})`; }
+  for (const cell of doc.querySelectorAll('[data-lab-par]')) cell.textContent = labPar;
+  doc.getElementById('appVersion').textContent = version;
   return h('div', {class: 'page'}, h('section', {class: 'page-card'}, doc));
 }

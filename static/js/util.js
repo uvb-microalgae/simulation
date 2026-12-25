@@ -1,4 +1,5 @@
-// Shared helpers: DOM, number formatting, API calls, inputs, downloads.
+// Shared helpers: DOM, number formatting, API calls, inputs, folding sections, downloads.
+import {icon} from './icons.js';
 
 export const MINUS = '\u2212';
 export const CONTROL = 'Control (no UV)';
@@ -139,6 +140,23 @@ export function numberField({label, value, min, max, step = 'any', unit, oninput
   return field;
 }
 
+// A settings section that folds away under its heading, from the chevron at its right. onfold(folded) hears each change.
+let folds = 0;
+export function folding({mark, title, folded = false, onfold}, ...children) {
+  const body = h('div', {class: 'fold-body', id: `fold-${++folds}`}, children);
+  const toggle = h('button', {type: 'button', class: 'fold-toggle', 'aria-controls': body.id, onclick: () => { set(!folded); onfold?.(folded); }}, icon('chevron-up'));
+  const section = h('section', {class: 'fold'}, h('h2', null, icon(mark), title, toggle), body);
+  function set(next) {
+    folded = next;
+    section.classList.toggle('folded', folded);
+    body.hidden = folded;
+    toggle.setAttribute('aria-expanded', String(!folded));
+    toggle.setAttribute('aria-label', (folded ? 'Show ' : 'Hide ') + title);
+  }
+  set(folded);
+  return section;
+}
+
 export function segmented(label, options, value, onchange, cls = 'segmented') {
   const group = h('div', {class: cls, role: 'group', 'aria-label': label});
   const buttons = options.map(([key, text]) => h('button', {
@@ -159,6 +177,12 @@ export function toast(message, isError = false) {
   box.className = 'toast show' + (isError ? ' error' : '');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { box.className = 'toast'; }, isError ? 8000 : 3500);
+}
+
+// File names say what is in the file and when it was made: uvb_summary_0.9Wm2_960min_2026-12-23.csv
+export function fileName(parts, extension) {
+  const d = new Date(), day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  return [...parts, day].join('_').replace(/[^\w.\-]+/g, '-') + '.' + extension;
 }
 
 export function download(filename, content, type) {

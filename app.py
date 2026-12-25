@@ -2,16 +2,28 @@ import os
 import csv
 import json
 import math
+import logging
 import secrets
 from functools import lru_cache, wraps
 import numpy as np
 from flask import Flask, render_template, request, jsonify, session, redirect, url_for
 from uvb_sim import UVBSimulation, FTIRGenerator, MassSpecGenerator
 
-app = Flask(__name__)
-app.secret_key = os.environ.get('FLASK_SECRET', secrets.token_hex(32))
+APP_VERSION = '2.0'
 
-ACCESS_PASSWORD = os.environ.get('ACCESS_PASSWORD', '***REMOVED***')
+app = Flask(__name__)
+log = logging.getLogger(__name__)
+
+# Set both on the server (Hugging Face Space: Settings > Variables and secrets).
+# Without FLASK_SECRET every restart signs everyone out; the Dockerfile starts gunicorn with
+# --preload so its workers at least share one key. Without ACCESS_PASSWORD the key is the
+# one written here, which anyone reading this repository can see.
+app.secret_key = os.environ.get('FLASK_SECRET') or secrets.token_hex(32)
+ACCESS_PASSWORD = os.environ.get('ACCESS_PASSWORD') or '***REMOVED***'
+if not os.environ.get('FLASK_SECRET'):
+    log.warning('FLASK_SECRET is not set: sign-ins end whenever the app restarts.')
+if not os.environ.get('ACCESS_PASSWORD'):
+    log.warning('ACCESS_PASSWORD is not set: the default access key, which is public, is in use.')
 
 _DATA_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data')
 
@@ -44,25 +56,35 @@ EXPOSURE_TIMES = [
     {"label": "24 hours",        "minutes": 1440},
 ]
 
-# ─── Elsayed et al. (2015) paper scenario presets ───
+# ─── Elsayed et al. (2015) scenarios ───
+# The paper (static/elsayed2015.pdf, Materials and Methods and Results) exposed Nostoc commune
+# under a WG280 cut-off filter at 0.9 W/m² for 4, 8 and 16 h, next to an unexposed control.
+# Those four are marked in_paper. The others change one setting and are labelled as variations,
+# so nobody cites them as results from the paper. A lamp power of 0 means the control.
 SAYED_PRESETS = [
-    {"label": "Elsayed Scenario 1: Standard WG280 (0.9 W/m\u00b2, 16h)",
+    {"id": "paper-16h", "in_paper": True, "label": "Elsayed Scenario 1: Standard WG280 (0.9 W/m\u00b2, 16h)",
      "lamp_power": 0.9, "filter": "WG-280nm", "exposure_minutes": 960},
-    {"label": "Elsayed Scenario 2: Reduced Intensity (0.5 W/m\u00b2, 16h)",
-     "lamp_power": 0.5, "filter": "WG-280nm", "exposure_minutes": 960},
-    {"label": "Elsayed Scenario 3: Increased Intensity (1.5 W/m\u00b2, 16h)",
-     "lamp_power": 1.5, "filter": "WG-280nm", "exposure_minutes": 960},
-    {"label": "Elsayed Scenario 4: Short Exposure (0.9 W/m\u00b2, 4h)",
+    {"id": "paper-8h", "in_paper": True, "label": "Elsayed Scenario 2: Medium Exposure (0.9 W/m\u00b2, 8h)",
+     "lamp_power": 0.9, "filter": "WG-280nm", "exposure_minutes": 480},
+    {"id": "paper-4h", "in_paper": True, "label": "Elsayed Scenario 3: Short Exposure (0.9 W/m\u00b2, 4h)",
      "lamp_power": 0.9, "filter": "WG-280nm", "exposure_minutes": 240},
-    {"label": "Elsayed Scenario 5: Extended Exposure (0.9 W/m\u00b2, 24h)",
+    {"id": "paper-control", "in_paper": True, "label": "Elsayed Scenario 4: Control - No UV (16h)",
+     "lamp_power": 0.0, "filter": "WG-280nm", "exposure_minutes": 960},
+    {"id": "var-0.5", "in_paper": False, "label": "Variation: Reduced Intensity (0.5 W/m\u00b2, 16h)",
+     "lamp_power": 0.5, "filter": "WG-280nm", "exposure_minutes": 960},
+    {"id": "var-1.5", "in_paper": False, "label": "Variation: Increased Intensity (1.5 W/m\u00b2, 16h)",
+     "lamp_power": 1.5, "filter": "WG-280nm", "exposure_minutes": 960},
+    {"id": "var-24h", "in_paper": False, "label": "Variation: Extended Exposure (0.9 W/m\u00b2, 24h)",
      "lamp_power": 0.9, "filter": "WG-280nm", "exposure_minutes": 1440},
-    {"label": "Elsayed Scenario 6: IF-290nm Wavelength (0.9 W/m\u00b2, 16h)",
+    {"id": "var-if290", "in_paper": False, "label": "Variation: IF-290nm Wavelength (0.9 W/m\u00b2, 16h)",
      "lamp_power": 0.9, "filter": "IF-290nm", "exposure_minutes": 960},
-    {"label": "Elsayed Scenario 7: Control - No UV (16h)",
-     "lamp_power": 0.0, "filter": "IF-280nm", "exposure_minutes": 960},
 ]
 
 MAX_EXPOSURE_MINUTES = 72 * 60
+# UV-B at the sample, in W/m². Sunlight brings about 1-2; the paper used 0.9.
+MAX_LAMP_IRRADIANCE = 100.0
+# Light the cultures get during a lab exposure, µmol/m²/s. Fixed in the model; shown in Model and sources.
+LAB_PAR = 100
 
 # Column headings exactly as they are spelled in thesis_ftir_raw_data.csv.
 BAND_COLUMNS = {
@@ -75,7 +97,7 @@ BAND_COLUMNS = {
     'Phospholipid (1708-1760/1735)': 'phospholipid',
 }
 
-# ─── Advanced mode parameter metadata (unchanged) ───
+# ─── Growth over days: the 19 adjustable parameters ───
 PARAM_META = {
     'I_par_max':      {'label': 'Peak PAR',                  'unit': 'umol/m\u00b2/s', 'min': 50,    'max': 2000,  'step': 10,    'group': 'environment'},
     'I_uvb_max':      {'label': 'Peak UV-B Irradiance',      'unit': 'W/m\u00b2',      'min': 0,     'max': 10,    'step': 0.1,   'group': 'environment'},
@@ -164,12 +186,15 @@ def index():
 @app.route('/api/experiment/meta')
 @require_auth
 def api_experiment_meta():
-    """Return filter specs, exposure times, and Elsayed presets."""
+    """Return filter specs, exposure times, Elsayed scenarios and the input limits."""
     return jsonify({
         'filters': FILTERS,
         'exposure_times': EXPOSURE_TIMES,
         'elsayed_presets': SAYED_PRESETS,
         'max_exposure_minutes': MAX_EXPOSURE_MINUTES,
+        'max_lamp_irradiance': MAX_LAMP_IRRADIANCE,
+        'lab_par': LAB_PAR,
+        'version': APP_VERSION,
     })
 
 
@@ -202,17 +227,6 @@ def api_measured_bands():
     return jsonify({'rows': rows})
 
 
-@app.route('/api/dose-response')
-@require_auth
-def api_dose_response():
-    """Return dose-response validation data from thesis."""
-    path = os.path.join(_DATA_DIR, 'dose_response_data.json')
-    if not os.path.exists(path):
-        return jsonify({'error': 'Dose-response data not available'}), 404
-    with open(path) as f:
-        return jsonify(json.load(f))
-
-
 @lru_cache(maxsize=128)
 def _run_one(lamp_irradiance, filter_key, exposure_minutes):
     """Run simulation for one filter + duration combination, return packaged result.
@@ -235,9 +249,9 @@ def _run_one(lamp_irradiance, filter_key, exposure_minutes):
 
     sim = UVBSimulation()
     if exposure_minutes == 0 or effective_power == 0:
-        res = sim.run_short_term_exposure(duration_hours, 100, 0, None)
+        res = sim.run_short_term_exposure(duration_hours, LAB_PAR, 0, None)
     else:
-        res = sim.run_short_term_exposure(duration_hours, 100, effective_power, wavelength)
+        res = sim.run_short_term_exposure(duration_hours, LAB_PAR, effective_power, wavelength)
 
     ftir_gen = FTIRGenerator()
     ftir_initial = ftir_gen.generate_spectrum(res['C_prot'][0], res['C_lip'][0], res['C_carb'][0])
@@ -297,7 +311,9 @@ def _run_one(lamp_irradiance, filter_key, exposure_minutes):
 def api_experiment():
     """Run experiment(s): lamp power + one or more filters + exposure time. Always includes Control."""
     try:
-        body = request.json or {}
+        body = request.get_json(silent=True)
+        if not isinstance(body, dict):
+            return jsonify({'error': 'Send the experiment settings as a JSON object'}), 400
 
         # Lamp configuration
         # Supports both wattage (W) with area (m²) OR direct irradiance (W/m²)
@@ -318,16 +334,19 @@ def api_experiment():
         if not filters_arg:
             single = body.get('filter', 'IF-290nm')
             filters_arg = [single]
+        if not isinstance(filters_arg, list):
+            return jsonify({'error': 'filters must be a list of filter names'}), 400
 
         exposure_minutes = float(body.get('exposure_minutes', 60))
 
-        # Validate filters
+        # Validate filters; each is run once, in the order given.
         invalid = [f for f in filters_arg if f not in FILTERS]
         if invalid:
             return jsonify({'error': f'Unknown filter(s): {invalid}'}), 400
+        filters_arg = list(dict.fromkeys(filters_arg))
 
-        if not (math.isfinite(lamp_irradiance) and lamp_irradiance >= 0):
-            return jsonify({'error': 'Lamp irradiance must be 0 or more'}), 400
+        if not (math.isfinite(lamp_irradiance) and 0 <= lamp_irradiance <= MAX_LAMP_IRRADIANCE):
+            return jsonify({'error': f'Lamp irradiance must be between 0 and {MAX_LAMP_IRRADIANCE:g} W/m\u00b2'}), 400
         if not 0 <= exposure_minutes <= MAX_EXPOSURE_MINUTES:
             return jsonify({'error': f'Exposure must be between 0 and {MAX_EXPOSURE_MINUTES // 60} hours'}), 400
 
@@ -341,8 +360,12 @@ def api_experiment():
         # Run all selected filters
         runs = [run(fk) for fk in filters_arg]
 
-        # Always include a Control run (no UV) at same duration
-        control_run = run(None)
+        # Always include a Control run (no UV) at same duration. It does not depend on the lamp,
+        # so it is worked out (and cached) once per exposure time.
+        def control():
+            result = _run_one(0.0, None, exposure_minutes)
+            return {k: v for k, v in result.items() if k not in skip}
+        control_run = control()
         control_run['filter'] = 'Control (no UV)'
 
         return jsonify({
@@ -354,13 +377,15 @@ def api_experiment():
             'control': control_run,
             'runs': runs,
         })
+    except (TypeError, ValueError) as e:
+        return jsonify({'error': f'Settings could not be read: {e}'}), 400
     except RuntimeError as e:
         return jsonify({'error': str(e)}), 422
     except Exception as e:
         return jsonify({'error': f'Experiment failed: {str(e)}'}), 500
 
 
-# ─── Advanced mode API (unchanged) ───
+# ─── Growth over days API ───
 
 @app.route('/api/meta')
 @require_auth
@@ -369,6 +394,7 @@ def api_meta():
         'params': PARAM_META,
         'defaults': get_defaults(),
         'presets': PRESETS,
+        'version': APP_VERSION,
     })
 
 
@@ -395,14 +421,33 @@ def _run_days(params):
 
 
 def _clean_params(params):
-    return tuple(sorted((k, float(v)) for k, v in (params or {}).items() if k in PARAM_META))
+    """Keep the known parameters, each a number inside its range; anything else is an error."""
+    if params is None:
+        return ()
+    if not isinstance(params, dict):
+        raise ValueError('Send the parameters as a JSON object')
+    clean = []
+    for key, value in params.items():
+        meta = PARAM_META.get(key)
+        if meta is None:
+            continue
+        try:
+            number = float(value)
+        except (TypeError, ValueError):
+            raise ValueError(f"{meta['label']} must be a number")
+        if not (math.isfinite(number) and meta['min'] <= number <= meta['max']):
+            raise ValueError(f"{meta['label']} must be between {meta['min']:g} and {meta['max']:g}")
+        clean.append((key, number))
+    return tuple(sorted(clean))
 
 
 @app.route('/api/simulate', methods=['POST'])
 @require_auth
 def api_simulate():
     try:
-        return jsonify(_run_days(_clean_params(request.json)))
+        return jsonify(_run_days(_clean_params(request.get_json(silent=True))))
+    except ValueError as e:
+        return jsonify({'error': str(e)}), 400
     except RuntimeError as e:
         return jsonify({'error': str(e)}), 422
     except Exception as e:
@@ -413,9 +458,13 @@ def api_simulate():
 @require_auth
 def api_compare():
     try:
-        body = request.json or {}
+        body = request.get_json(silent=True)
+        if not isinstance(body, dict):
+            raise ValueError('Send scenario_a and scenario_b as a JSON object')
         return jsonify({key: _run_days(_clean_params(body.get(key)))
                         for key in ('scenario_a', 'scenario_b')})
+    except ValueError as e:
+        return jsonify({'error': str(e)}), 400
     except RuntimeError as e:
         return jsonify({'error': str(e)}), 422
     except Exception as e:

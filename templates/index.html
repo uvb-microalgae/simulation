@@ -11,7 +11,7 @@
 <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-<header class="top before">
+<header class="top">
   <a class="brand" href="#experiment"><i></i>UV-B Microalgae Simulation</a>
   <nav aria-label="Main">
     <a href="#experiment">Experiment</a>
@@ -30,24 +30,55 @@
   <div class="docs">
       <h3>Mathematical Model</h3>
       <p>The simulation solves a system of 6 coupled ordinary differential equations (ODEs) describing the response of microalgae to UV-B radiation.</p>
+      <p class="hint">As in the code: time t is in hours and irradiances are per second, so the light terms carry 3600 s/h. The symbols are listed under Parameters below.</p>
 
       <h4>1. Photosystem II (PSII) Dynamics</h4>
       <p>Based on the D1 protein damage-repair cycle (Kok model):</p>
-      <div class="doc-eq">dP/dt = -k<sub>d,P</sub> &middot; I<sub>eff</sub> &middot; P + k<sub>r,P</sub> &middot; (1 - P)</div>
+      <div class="doc-eq">dP/dt = -k<sub>d,P</sub> &middot; 3600 &middot; I<sub>eff</sub> &middot; P + k<sub>r,P</sub> &middot; (1 - P)</div>
+      <div class="doc-eq">I<sub>eff</sub> = I<sub>PAR</sub> + &alpha; &middot; 3.6 &middot; I<sub>UVB,eff</sub></div>
       <p>P = fraction of functional PSII centers [0,1]. Damage is proportional to effective irradiance; repair follows first-order kinetics.</p>
+      <p>UV-B adds to the damaging light &alpha; times more strongly than PAR. The factor 3.6 &micro;mol/J turns W/m&sup2; of UV-B into photons, taken near 300 nm.</p>
 
       <h4>2. DNA Damage &amp; Repair</h4>
       <p>UV-B induces cyclobutane pyrimidine dimers (CPDs):</p>
-      <div class="doc-eq">dD/dt = k<sub>d,D</sub> &middot; I<sub>UVB</sub> - (k<sub>r,photo</sub> &middot; I<sub>PAR</sub> + k<sub>r,dark</sub>) &middot; D</div>
+      <div class="doc-eq">dD/dt = k<sub>d,D</sub> &middot; 3600 &middot; I<sub>UVB,eff</sub> - (k<sub>r,photo</sub> &middot; 3600 &middot; I<sub>PAR</sub> + k<sub>r,dark</sub>) &middot; D</div>
       <p>Two repair pathways: light-dependent photoreactivation and dark (NER) repair.</p>
 
       <h4>3. Growth Rate</h4>
-      <div class="doc-eq">&mu; = &mu;<sub>max</sub> &middot; P &middot; e<sup>-&beta;D</sup></div>
+      <div class="doc-eq">&mu; = &mu;<sub>max</sub> &middot; P &middot; e<sup>-&beta;D</sup> &emsp; dB/dt = &mu; &middot; B</div>
       <p>Growth is inhibited multiplicatively by both PSII damage and DNA damage.</p>
 
       <h4>4. Biological Weighting Function (BWF)</h4>
-      <div class="doc-eq">w(&lambda;) = 10<sup>(a + b &middot; &lambda;)</sup></div>
+      <div class="doc-eq">w(&lambda;) = 10<sup>(a + b &middot; &lambda;)</sup> &emsp; I<sub>UVB,eff</sub> = I<sub>UVB</sub> &middot; w(&lambda;)</div>
       <p>Continuous exponential decay from Cullen &amp; Neale (1998). Weights shorter wavelengths more heavily (280nm &gt;&gt; 420nm).</p>
+      <p>a = 20 and b = &minus;0.07 per nm. In an experiment &lambda; is the filter&rsquo;s wavelength. Over days the lamp spectrum is flat from 280 to 420 nm in 10 nm steps, so I<sub>UVB,eff</sub> = I<sub>UVB</sub> &middot; &Sigma; w(&lambda;).</p>
+
+      <h4>5. Cellular Components</h4>
+      <div class="doc-eq">dC<sub>prot</sub>/dt = k<sub>syn,prot</sub> &middot; &mu; &middot; B - (k<sub>deg,base</sub> + k<sub>deg,UV</sub> &middot; I<sub>UVB,eff</sub>) &middot; C<sub>prot</sub></div>
+      <div class="doc-eq">dC<sub>lip</sub>/dt = k<sub>syn,lip</sub> &middot; &mu; &middot; B + k<sub>stress</sub> &middot; I<sub>UVB</sub> &middot; B</div>
+      <div class="doc-eq">dC<sub>carb</sub>/dt = k<sub>syn,carb</sub> &middot; &mu; &middot; B + k<sub>stress</sub> &middot; I<sub>UVB</sub> &middot; B - k<sub>metab</sub> &middot; C<sub>carb</sub></div>
+      <p>Proteins are made as the cells grow and broken down faster under weighted UV-B. Lipids and carbohydrates build up with growth and, under stress, with the unweighted UV-B; one k<sub>stress</sub> drives both. Every run starts from P = 1, D = 0, B = 1, C<sub>prot</sub> = 0.5, C<sub>lip</sub> = 0.2 and C<sub>carb</sub> = 0.3.</p>
+
+      <h4>6. Light</h4>
+      <div class="doc-eq">I<sub>PAR</sub>(t) = I<sub>PAR,max</sub> &middot; sin(&pi; &middot; (t<sub>day</sub> - 6) / L) &emsp; I<sub>UVB</sub>(t) = I<sub>UVB,max</sub> &middot; sin(&pi; &middot; (t<sub>day</sub> - 6) / L)</div>
+      <p>Growth over days: light from 06:00 for L hours each day (Day Length), none at night; t<sub>day</sub> is the hour of the day. Experiment and Scenarios: constant light for the exposure time, I<sub>PAR</sub> = <span data-lab-par></span> &micro;mol/m&sup2;/s and I<sub>UVB</sub> = lamp power &times; the filter&rsquo;s relative transmission. The Control has I<sub>UVB</sub> = 0.</p>
+
+      <h3>Assumptions</h3>
+      <ul class="refs">
+        <li>During an experiment the cultures get a constant PAR of <span data-lab-par></span> &micro;mol/m&sup2;/s, the same for every filter and the Control.</li>
+        <li>Each filter is treated as one wavelength, its nominal one, letting through its relative transmission of the lamp&rsquo;s UV-B.</li>
+        <li>The Experiment and Scenarios pages use the default parameters below; the settings on Growth over days do not change them.</li>
+        <li>Growth is exponential: nutrients, cell density and temperature are not modelled.</li>
+        <li>The predicted FT-IR and mass spectra are built from the final protein, lipid and carbohydrate levels as fixed peaks. They are not measured.</li>
+        <li>While the equations are solved, P is held between 0 and 1 and the other quantities at 0 or above.</li>
+      </ul>
+
+      <h3>Parameters</h3>
+      <p>The 19 settings on Growth over days, with the defaults every page starts from:</p>
+      <div class="table-wrap"><table class="plain">
+        <thead><tr><th>Parameter</th><th>Symbol</th><th>Name in the code</th><th>Default</th><th>Unit</th><th>Range</th></tr></thead>
+        <tbody id="paramRows"></tbody>
+      </table></div>
 
       <h3>Filter Specifications</h3>
       <p>Filters used in the thesis experiments:</p>
@@ -58,15 +89,16 @@
 
       <h3>FT-IR Band Assignments</h3>
       <div class="table-wrap"><table class="plain">
-        <thead><tr><th>Wavenumber (cm<sup>-1</sup>)</th><th>Assignment</th><th>Component</th></tr></thead>
+        <thead><tr><th>Wavenumber (cm<sup>-1</sup>)</th><th>Assignment</th><th>Component</th><th>Thesis band (cm<sup>-1</sup>)</th></tr></thead>
         <tbody>
-          <tr><td>2925, 2850</td><td>C-H stretching (methylene)</td><td>Lipids</td></tr>
-          <tr><td>1740</td><td>C=O stretching (esters)</td><td>Lipids</td></tr>
-          <tr><td>1650</td><td>Amide I (C=O stretching)</td><td>Proteins</td></tr>
-          <tr><td>1545</td><td>Amide II (N-H bending, C-N stretching)</td><td>Proteins</td></tr>
-          <tr><td>1200-950</td><td>C-O-C stretching (polysaccharides)</td><td>Carbohydrates</td></tr>
+          <tr><td>2925, 2850</td><td>C-H stretching (methylene)</td><td>Lipids</td><td data-band="lipid"></td></tr>
+          <tr><td>1740</td><td>C=O stretching (esters)</td><td>Lipids</td><td data-band="phospholipid"></td></tr>
+          <tr><td>1650</td><td>Amide I (C=O stretching)</td><td>Proteins</td><td data-band="amide_1"></td></tr>
+          <tr><td>1545</td><td>Amide II (N-H bending, C-N stretching)</td><td>Proteins</td><td data-band="amide_2"></td></tr>
+          <tr><td>1200-950</td><td>C-O-C stretching (polysaccharides)</td><td>Carbohydrates</td><td data-band="carbohydrate"></td></tr>
         </tbody>
       </table></div>
+      <p class="hint">The thesis bands are the ranges the measured spectra were read over, shaded on every FT-IR chart. The thesis also measured <span data-band="amide_a"></span> and <span data-band="nucleic_acid"></span>; the model has no peaks there.</p>
 
       <h3>Laboratory Setup</h3>
       <div class="photos">
@@ -86,6 +118,7 @@
         <li>Sinha, R.P. &amp; H&auml;der, D.P. (2002). UV-induced DNA damage and repair: a review. <em>Photochemical &amp; Photobiological Sciences</em>, 1(4), 225-236.</li>
         <li>Ph.D. Thesis: UV-B radiation effects on microalgae &mdash; FTIR spectral analysis and cellular component dynamics under various filter conditions.</li>
       </ul>
+      <p class="hint">Simulation version <span id="appVersion"></span>.</p>
     </div>
 </template>
 

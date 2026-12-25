@@ -1,5 +1,4 @@
 import numpy as np
-import matplotlib.pyplot as plt
 from scipy.integrate import solve_ivp
 
 class UVBSimulation:
@@ -35,6 +34,9 @@ class UVBSimulation:
         }
         if params:
             self.params.update(params)
+        # The weighted sum over the lamp spectrum is the same at every step; work it out once.
+        weights = np.array([self.get_bwf(w) for w in self.params['uvb_wavelengths']])
+        self._spectrum_weight = np.sum(self.params['uvb_spectral_dist'] * weights)
 
     def get_bwf(self, wavelength):
         """Calculate Biological Weighting Function for a given wavelength.
@@ -49,10 +51,7 @@ class UVBSimulation:
             return 0
         if current_wavelength is not None:
             return uvb_total * self.get_bwf(current_wavelength)
-        else:
-            weights = np.array([self.get_bwf(w) for w in self.params['uvb_wavelengths']])
-            weighted_uvb = np.sum(self.params['uvb_spectral_dist'] * weights)
-            return uvb_total * weighted_uvb
+        return uvb_total * self._spectrum_weight
 
     def get_irradiance(self, t, par_override=None, uvb_override=None, uvb_wavelength_override=None):
         if par_override is not None and uvb_override is not None:
@@ -155,7 +154,12 @@ class UVBSimulation:
         return results
 
     def run_short_term_exposure(self, duration_hours, par_val, uvb_val, uvb_wavelength=None):
-        """Run a short-term constant-irradiance exposure using solve_ivp."""
+        """Run a short-term constant-irradiance exposure using solve_ivp.
+
+        Radau, an implicit solver, because strong lamps make the equations stiff: an explicit
+        solver needs minutes there, Radau a few hundredths of a second, and the two agree to
+        about 1e-8 at ordinary settings.
+        """
         t_span = (0, duration_hours)
         t_eval = np.linspace(0, duration_hours, max(int(duration_hours * 60), 100))
         y0 = [1.0, 0.0, 1.0,
@@ -166,7 +170,7 @@ class UVBSimulation:
         sol = solve_ivp(
             lambda t, y: self.model(t, y, par_val, uvb_val, uvb_wavelength),
             t_span, y0, t_eval=t_eval,
-            method='RK45', rtol=1e-8, atol=1e-10, max_step=0.01
+            method='Radau', rtol=1e-8, atol=1e-10
         )
 
         if not sol.success:
@@ -183,7 +187,8 @@ class UVBSimulation:
         }
 
     def _plot_results(self, results, save_path=None):
-        """Generate standard multi-panel simulation plot."""
+        """Generate standard multi-panel simulation plot (needs matplotlib, which the web app does not)."""
+        import matplotlib.pyplot as plt
         t = results['t']
         fig, axes = plt.subplots(6, 1, figsize=(12, 18), sharex=True)
 

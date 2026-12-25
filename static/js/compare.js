@@ -1,23 +1,16 @@
-// Compare Scenarios: tick any of the paper's seven scenarios (and your own experiment) and read them side by side.
-import {h, s, api, load, save, segmented} from './util.js';
-import {lineChart} from './chart.js';
+// Scenarios: reproduce the Elsayed et al. (2015) experiments. Tick the paper's runs, the variations and your own experiment, and read them side by side.
+import {h, load, save, segmented, csv, fileName, toast} from './util.js';
+import {lineChart, swatch, INK} from './chart.js';
 import {icon} from './icons.js';
-import {CURVES, hourTicks, LAB_DEFAULTS} from './lab.js';
+import {CURVES, hourTicks, labSetup} from './lab.js';
+import {lampOf, labRuns, METRICS, metricText, SUMMARY_COLUMNS, summaryRow} from './runs.js';
 
-// One fixed colour per scenario (validated categorical order); the no-UV scenario keeps the control's dashed ink.
-const COLORS = ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17'];
-const INK = '#1f2a37';
+// One fixed colour per exposed scenario, in the paper's order; the no-UV scenario keeps the control's dashed ink.
+const COLORS = ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17', '#8b5fd6'];
 const MINE = 'mine';
 const hoursText = m => m < 60 ? `${m} min` : `${Number((m / 60).toFixed(2))}h`;
-const pct = v => v + '%';
-const ROWS = [
-  ['Dose (J/m\u00b2)', r => r.run.dose.toFixed(2), r => r.run.dose],
-  ['PSII Inh.', r => pct(r.run.summary.psii_inhibition), r => r.run.summary.psii_inhibition],
-  ['DNA', r => String(r.run.summary.dna_damage), r => r.run.summary.dna_damage],
-  ['Biomass', r => pct(r.run.summary.biomass_change), r => r.run.summary.biomass_change],
-  ['Protein', r => pct(r.run.summary.protein_change), r => r.run.summary.protein_change],
-  ['Lipid', r => pct(r.run.summary.lipid_change), r => r.run.summary.lipid_change],
-  ['Carb', r => pct(r.run.summary.carb_change), r => r.run.summary.carb_change]];
+const ROWS = [['Dose (J/m\u00b2)', r => r.run.dose.toFixed(2), r => r.run.dose],
+  ...METRICS.map(m => [m.label, r => metricText(m, r.run), r => r.run.summary[m.key]])];
 
 // "Elsayed Scenario 1: Standard WG280 (0.9 W/m², 16h)" -> the same words on three lines.
 function parts(label) {
@@ -26,30 +19,41 @@ function parts(label) {
   return at < 0 ? {tag, name: rest, detail: ''} : {tag, name: rest.slice(0, at), detail: rest.slice(at + 2, -1)};
 }
 
-export function scenariosView({elsayed_presets: presets}) {
-  const list = presets.map((p, i) => ({id: i, ...parts(p.label), lamp: p.lamp_power, filter: p.filter, minutes: p.exposure_minutes,
-    color: p.lamp_power > 0 ? COLORS[i % COLORS.length] : INK, dash: !(p.lamp_power > 0)}));
-  let picked = load('comparePicked', [0, 1, 2]).filter(i => list[i]);
+// Runs that differ only in exposure time lie on one curve, so the longest is drawn as a line and the others as dots on it.
+const sameCurve = (a, b) => a.lamp === b.lamp && (a.lamp === 0 || a.filter === b.filter);
+function chartSeries(rows, metric) {
+  return rows.map((r, i) => {
+    const longer = rows.some((o, k) => k !== i && sameCurve(o, r) && (o.minutes > r.minutes || (o.minutes === r.minutes && k < i)));
+    const sim = r.run.simulation, last = sim.t.length - 1;
+    const line = {id: String(r.id), name: `${r.tag}: ${r.name}`, color: r.color, dash: r.dash};
+    return longer ? {...line, marker: true, x: [sim.t[last]], y: [sim[metric][last]]} : {...line, x: sim.t, y: sim[metric]};
+  });
+}
+
+export function scenariosView(meta) {
+  let exposed = 0;
+  const list = meta.elsayed_presets.map(p => ({id: p.id, inPaper: p.in_paper, label: p.label, ...parts(p.label), lamp: p.lamp_power, filter: p.filter, minutes: p.exposure_minutes,
+    color: p.lamp_power > 0 ? COLORS[exposed++ % COLORS.length] : INK, dash: !(p.lamp_power > 0)}));
+  const byId = Object.fromEntries(list.map(r => [r.id, r]));
+  // Saved by id, so the picks survive changes to the list. The paper's own runs are ticked to start with.
+  let picked = load('scenarioPicks', list.filter(r => r.inPaper).map(r => r.id)).filter(id => byId[id]);
   let metric = load('compareMetric', 'P');
-  const runs = new Map(), mineCache = new Map();
+  const runs = new Map(), loading = new Set();
 
   // ── Your experiment: the settings last used on the Experiment page, one filter at a time ──
   const mine = {on: true, filter: null, ...load('compareMine', {})};
-  let setup = null, mineRun = null, mineKey = '';
-  const readSetup = () => ({...LAB_DEFAULTS, ...load('labSetup', {})});
-  const mineLamp = () => setup.mode === 'wattage' ? setup.watts / setup.area : setup.irradiance;
+  let setup = labSetup(meta), mineRun = null, mineKey = '', mineLoading = false;
   const mineFilter = () => setup.filters.includes(mine.filter) ? mine.filter : setup.filters[0];
-  const mineBody = () => ({filters: [mineFilter()], exposure_minutes: setup.minutes, lamp_mode: setup.mode, spectra: false,
-    ...(setup.mode === 'wattage' ? {lamp_watts: setup.watts, illum_area_m2: setup.area} : {lamp_power: setup.irradiance})});
-  const mineRow = () => ({id: MINE, tag: 'Your experiment', name: mineFilter(), color: INK, dash: false, run: mineRun});
-
-  const swatch = r => s('svg', {class: 'swatch', width: 16, height: 10, 'aria-hidden': 'true'},
-    s('line', {x1: 1, x2: 15, y1: 5, y2: 5, stroke: r.color, 'stroke-width': 2.5, 'stroke-dasharray': r.dash ? '4 3' : null}));
+  const mineRow = () => ({id: MINE, tag: 'Your experiment', name: mineFilter(), label: `Your experiment: ${mineFilter()}`, color: INK, dash: false,
+    lamp: lampOf(setup), filter: mineFilter(), minutes: setup.minutes, run: mineRun, busy: mineLoading});
 
   // ── Left: the scenarios to tick ──
-  const boxes = list.map(r => h('input', {type: 'checkbox', class: 'sr', value: r.id, onchange: () => toggle(r.id)}));
-  const cards = list.map((r, i) => h('label', {class: 'scen'}, boxes[i], swatch(r),
-    h('span', null, h('small', {text: r.tag}), h('strong', {text: r.name}), h('span', {text: r.detail}))));
+  const boxes = {};
+  const card = r => {
+    boxes[r.id] = h('input', {type: 'checkbox', class: 'sr', value: r.id, onchange: () => toggle(r.id)});
+    return h('label', {class: 'scen'}, boxes[r.id], swatch(r), h('span', null, h('small', {text: r.tag}), h('strong', {text: r.name}), h('span', {text: r.detail})));
+  };
+  const group = (title, rows) => rows.length ? h('div', {class: 'scen-group'}, h('h3', {text: title}), h('div', {class: 'scen-list'}, rows.map(card))) : null;
   const hint = h('p', {class: 'scen-hint'});
   const pickAll = h('div', {class: 'row all scen-all'}, hint,
     h('button', {type: 'button', class: 'text', text: 'Select all', onclick: () => setPicked(list.map(r => r.id))}),
@@ -57,7 +61,7 @@ export function scenariosView({elsayed_presets: presets}) {
   const mineBox = h('input', {type: 'checkbox', class: 'sr', onchange: () => { mine.on = mineBox.checked; save('compareMine', mine); draw(); }});
   const mineName = h('strong'), mineDetail = h('span');
   const mineCard = h('label', {class: 'scen mine'}, mineBox, swatch({color: INK}), h('span', null, h('small', {text: 'Your experiment'}), mineName, mineDetail));
-  const minePick = h('select', {'aria-label': 'Filter', onchange: () => { mine.filter = minePick.value; save('compareMine', mine); refreshMine(); }});
+  const minePick = h('select', {'aria-label': 'Filter', onchange: () => { mine.filter = minePick.value; save('compareMine', mine); refreshMine().catch(fail); }});
   const minePickRow = h('label', {class: 'mine-pick'}, h('span', {text: 'Filter'}), minePick);
   function drawMineCard() {
     const has = setup.filters.length > 0;
@@ -65,101 +69,122 @@ export function scenariosView({elsayed_presets: presets}) {
     mineBox.checked = has && mine.on;
     mineCard.classList.toggle('locked', !has);
     mineName.textContent = has ? mineFilter() : 'Select at least one filter';
-    mineDetail.textContent = `${Number(mineLamp().toFixed(2))} W/m\u00b2, ${hoursText(setup.minutes)}`;
+    mineDetail.textContent = `${Number(lampOf(setup).toFixed(2))} W/m\u00b2, ${hoursText(setup.minutes)}`;
     minePick.replaceChildren(...setup.filters.map(f => h('option', {value: f, text: f, selected: f === mineFilter()})));
     minePickRow.hidden = setup.filters.length < 2;
   }
   async function refreshMine() {
-    setup = readSetup();
+    setup = labSetup(meta);
     drawMineCard();
     if (!setup.filters.length) { mineRun = null; mineKey = ''; draw(); return; }
-    const key = JSON.stringify(mineBody());
+    const ask = {lamp: lampOf(setup), minutes: setup.minutes, filters: [mineFilter()]}, key = JSON.stringify(ask);
     if (key === mineKey && mineRun) { draw(); return; }
-    mineKey = key;
-    if (mineCache.has(key)) { mineRun = mineCache.get(key); draw(); return; }
-    mineRun = null; draw();
-    const data = await api('/api/experiment', mineBody());
-    mineCache.set(key, data.runs[0]);
-    if (key === mineKey) { mineRun = data.runs[0]; draw(); }
+    mineKey = key; mineRun = null; mineLoading = true; draw();
+    try {
+      const data = await labRuns(ask);
+      if (key === mineKey) mineRun = data.runs[0];
+    } finally {
+      if (key === mineKey) { mineLoading = false; draw(); }
+    }
   }
   function toggle(id) {
     setPicked(picked.includes(id) ? picked.filter(x => x !== id) : [...picked, id]);
   }
   function setPicked(next) {
     // Kept in the paper's order, so columns do not jump around as boxes are ticked.
-    picked = list.map(r => r.id).filter(i => next.includes(i));
-    save('comparePicked', picked);
-    draw();
-    fetchPicked().catch(fail);
+    picked = list.map(r => r.id).filter(id => next.includes(id));
+    save('scenarioPicks', picked);
+    fetchPicked();
   }
 
   // ── Right: columns, then one chart ──
-  const table = h('div', {class: 'table-wrap'});
-  const charts = Object.fromEntries(CURVES.filter(([id]) => id !== 'cells').map(([id, , mark, o]) =>
+  const error = h('p', {class: 'error', role: 'alert', hidden: true});
+  const table = h('div', {class: 'table-wrap'}), summary = h('div', {class: 'summary'}, table);
+  const exportBar = h('div', {class: 'export'}, h('span', null, icon('download'), 'Export:'),
+    h('button', {type: 'button', class: 'quiet', onclick: exportSummary}, icon('table'), 'Summary CSV'));
+  const metrics = CURVES.filter(([id]) => id !== 'cells');
+  const charts = Object.fromEntries(metrics.map(([id, , mark, o]) =>
     [id, lineChart({xLabel: 'Time (hours)', xUnit: 'hours', xTicks: hourTicks, ...o, icon: mark, height: 300, key: true})]));
-  const tabs = segmented('Chart', CURVES.filter(([id]) => id !== 'cells').map(([id, name, mark]) => [id, [icon(mark), name]]), metric,
+  const tabs = segmented('Chart', metrics.map(([id, name, mark]) => [id, [icon(mark), name]]), metric,
     v => { metric = v; save('compareMetric', metric); draw(); }, 'tabs');
   const chartHost = h('div', null, Object.values(charts));
+  const note = h('p', {class: 'hint scen-note'});
   const empty = h('p', {class: 'empty', text: 'Tick at least two scenarios to compare them side by side.'});
-  const results = h('section', {class: 'results compare', 'aria-label': 'Comparison'}, empty, h('div', {class: 'summary'}, table), tabs, chartHost);
+  const results = h('section', {class: 'results compare', 'aria-label': 'Comparison'}, error, empty, summary, exportBar, tabs, note, chartHost);
+  const fail = e => { if (e.name !== 'AbortError') { error.textContent = e.message; error.hidden = false; } };
 
-  // Only the ticked scenarios are fetched; ticking another fetches just that one.
+  // Only the ticked scenarios are fetched, and a run already made on either page is not fetched again.
   async function fetchPicked() {
-    await Promise.all(picked.map(i => list[i]).map(async r => {
-      if (runs.has(r.id)) return;
-      const data = await api('/api/experiment', {filters: [r.filter], lamp_mode: 'irradiance', lamp_power: r.lamp, exposure_minutes: r.minutes, spectra: false});
-      runs.set(r.id, data.runs[0]);
-    }));
+    const wanted = picked.map(id => byId[id]).filter(r => !runs.has(r.id) && !loading.has(r.id));
+    wanted.forEach(r => loading.add(r.id));
     draw();
+    await Promise.all(wanted.map(async r => {
+      try {
+        const data = await labRuns({lamp: r.lamp, minutes: r.minutes, filters: r.lamp > 0 ? [r.filter] : []});
+        runs.set(r.id, r.lamp > 0 ? data.runs[0] : data.control);
+        error.hidden = true;
+      } catch (e) { fail(e); }
+      finally { loading.delete(r.id); }
+    }));
+    if (wanted.length) draw();
   }
 
-  function draw() {
-    boxes.forEach((box, i) => {
-      box.checked = picked.includes(i);
-    });
-    hint.textContent = `${picked.length} of ${list.length} picked`;
-    if (setup) mineBox.checked = setup.filters.length > 0 && mine.on;
-    const withMine = !!setup && setup.filters.length > 0 && mine.on;
-    const wanted = picked.length + (withMine ? 1 : 0);
-    const shown = [...(withMine ? [mineRow()] : []), ...picked.map(i => ({...list[i], run: runs.get(i)}))].filter(r => r.run);
-    const enough = wanted >= 2;
-    empty.hidden = enough;
-    // A column still loading joins when it arrives; the others stay on screen meanwhile.
-    for (const node of [table.parentNode, tabs, chartHost]) node.hidden = !enough || shown.length < 2;
-    if (!enough || shown.length < 2) return;
+  const shownRows = () => [...(setup.filters.length && mine.on ? [mineRow()] : []), ...picked.map(id => ({...byId[id], run: runs.get(id), busy: loading.has(id)}))];
 
-    table.replaceChildren(h('table', {class: 'compare-table' + (shown.length > 5 ? ' many' : '')},
+  function draw() {
+    for (const [id, box] of Object.entries(boxes)) box.checked = picked.includes(id);
+    hint.textContent = `${picked.length} of ${list.length} picked`;
+    mineBox.checked = setup.filters.length > 0 && mine.on;
+    const rows = shownRows(), loaded = rows.filter(r => r.run);
+    const enough = rows.length >= 2;
+    empty.hidden = enough;
+    for (const node of [summary, exportBar, tabs, note, chartHost]) node.hidden = !enough;
+    if (!enough) return;
+
+    // A column still loading shows its heading at once and its numbers when they arrive.
+    table.replaceChildren(h('table', {class: 'compare-table' + (rows.length > 5 ? ' many' : '')},
       h('thead', null, h('tr', null, h('th', {scope: 'col'}),
-        shown.map(r => h('th', {scope: 'col'}, h('div', {class: 'col-head'},
+        rows.map(r => h('th', {scope: 'col', 'aria-busy': r.busy ? 'true' : null}, h('div', {class: 'col-head'},
           h('span', null, h('small', null, swatch(r), h('span', {text: r.tag})), h('strong', {text: r.name})),
           h('button', {type: 'button', class: 'col-x', 'aria-label': `Remove ${r.tag}`, title: 'Remove from comparison', onclick: () => r.id === MINE ? (mine.on = false, save('compareMine', mine), draw()) : toggle(r.id)}, icon('x-lg'))))))),
       h('tbody', null, ROWS.map(([label, text, value]) => {
-        const nums = value ? shown.map(value) : [];
-        const hi = Math.max(...nums), lo = Math.min(...nums), mark = value && hi !== lo;
+        const nums = loaded.map(value), hi = Math.max(...nums), lo = Math.min(...nums), mark = loaded.length > 1 && hi !== lo;
         return h('tr', null, h('th', {scope: 'row', text: label}),
-          shown.map((r, k) => h('td', {class: value ? 'value' : ''}, text(r),
-            mark && nums[k] === hi ? h('span', {class: 'rank', title: 'Highest in this row'}, icon('arrow-up-short')) : null,
-            mark && nums[k] === lo ? h('span', {class: 'rank', title: 'Lowest in this row'}, icon('arrow-down-short')) : null)));
+          rows.map(r => {
+            if (!r.run) return h('td', {class: 'value pending', text: r.busy ? 'Loading\u2026' : '\u2014'});
+            const v = value(r);
+            return h('td', {class: 'value'}, text(r),
+              mark && v === hi ? h('span', {class: 'rank', title: 'Highest in this row'}, icon('arrow-up-short')) : null,
+              mark && v === lo ? h('span', {class: 'rank', title: 'Lowest in this row'}, icon('arrow-down-short')) : null);
+          }));
       })),
       h('caption', null, icon('arrow-up-short'), 'highest', icon('arrow-down-short'), 'lowest in each row')));
 
+    const series = chartSeries(loaded, metric);
+    note.textContent = series.some(line => line.marker) ? 'Runs that differ only in exposure time follow the same curve, so the shorter ones are shown as points on the longest.' : '';
     for (const [id, chart] of Object.entries(charts)) {
       chart.hidden = id !== metric;
-      if (id === metric) chart.update(shown.map(r => ({id: String(r.id), name: `${r.tag}: ${r.name}`, color: r.color, dash: r.dash, x: r.run.simulation.t, y: r.run.simulation[id]})));
+      if (id === metric) chart.update(series);
     }
+  }
+
+  function exportSummary() {
+    const rows = shownRows().filter(r => r.run);
+    if (!rows.length) return toast('Tick at least two scenarios to compare them side by side.', true);
+    csv(fileName(['uvb_scenarios'], 'csv'), [['scenario', 'in_paper', 'filter', ...SUMMARY_COLUMNS],
+      ...rows.map(r => [r.label, r.id === MINE ? '' : r.inPaper ? 'yes' : 'no', r.lamp > 0 ? r.filter : 'none (control)', ...summaryRow(r.run, r.lamp, r.minutes)])]);
   }
 
   const root = h('div', {class: 'split'},
     h('h1', {class: 'sr', text: 'Compare Scenarios'}),
     h('aside', {class: 'settings', 'aria-label': 'Scenarios to compare'},
-      h('section', null, h('h2', null, icon('layout-split'), 'Compare Scenarios'), h('div', {class: 'mine-wrap'}, mineCard, minePickRow), pickAll, h('div', {class: 'scen-list'}, cards))),
+      h('section', null, h('h2', {class: 'wrap'}, icon('layout-split'), 'Reproduce the Elsayed et al. (2015) Experiments'),
+        h('div', {class: 'mine-wrap'}, mineCard, minePickRow), pickAll,
+        group('In the paper', list.filter(r => r.inPaper)), group('Variations, not in the paper', list.filter(r => !r.inPaper)))),
     results);
-  setup = readSetup();
   drawMineCard();
-  draw();
-  const fail = e => { if (e.name !== 'AbortError') { empty.hidden = false; empty.textContent = e.message; } };
   // Opening the page again picks up any change made on the Experiment page.
   root.onshow = () => { refreshMine().catch(fail); };
-  fetchPicked().catch(fail);
+  fetchPicked();
   return root;
 }

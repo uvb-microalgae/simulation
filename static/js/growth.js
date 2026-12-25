@@ -1,19 +1,28 @@
 // Growth over days: the full model under a day-and-night light cycle, with all 19 parameters.
 // Run controls from the original Advanced Simulation (presets, Run Simulation, Compare Scenarios, Single Run / Compare);
 // charts from the new design. Labels use the original app's words.
-import {h, num, sig, api, load, save, numberField, segmented, MINUS} from './util.js';
+import {h, num, sig, api, load, save, numberField, segmented, folding, csv, fileName, toast, MINUS} from './util.js';
 import {lineChart} from './chart.js';
 import {icon} from './icons.js';
 import {WAVE} from './lab.js';
 
 const GROUPS = [['environment', 'sun', 'Environmental Conditions'], ['growth', 'heart-pulse', 'Growth & Repair'], ['damage', 'radioactive', 'Damage Parameters'], ['cellular', 'hexagon', 'Cellular Dynamics']];
 const A = '#1c5fc9', B = '#1f8f5a';
+// Environmental Forcing: the light that drives the model, PAR on the left scale and UV-B on the right.
+const PAR = '#e09400', UVB = '#8b5fd6';
 const STATS = [['final_biomass', 'Final Biomass'], ['max_dna_damage', 'Max DNA Damage'], ['min_psii', 'Min PSII'],
   ['final_protein', 'Final Protein'], ['final_lipid', 'Final Lipid'], ['final_carb', 'Final Carbs']];
+const SERIES = ['PAR', 'UVB', 'P', 'D', 'B', 'C_prot', 'C_lip', 'C_carb'];
 const signed = v => (v > 0 ? '+' : v < 0 ? MINUS : '') + Math.abs(v).toFixed(1);
 
 export function growthView({params, defaults, presets}) {
-  const values = {...defaults, ...load('growth', {})};
+  // Saved values outside today's ranges (or no longer used) are left out, so the server never refuses a run.
+  const saved = load('growth', {}), values = {...defaults};
+  for (const [key, p] of Object.entries(params)) {
+    const v = saved[key];
+    if (typeof v === 'number' && Number.isFinite(v) && v >= p.min && v <= p.max) values[key] = v;
+  }
+  const folded = {environment: false, growth: true, damage: true, cellular: true, ...load('growthFolded', {})};
   const controls = {};
 
   // ── Parameters ──
@@ -73,12 +82,15 @@ export function growthView({params, defaults, presets}) {
     for (let d = 0; d < end; d += 24) { out.push([d, Math.min(end, d + 6)]); if (dark < 24) out.push([Math.min(end, d + dark), Math.min(end, d + 24)]); }
     return out;
   }
+  const forcing = chart('Environmental Forcing', 'PAR in \u00b5mol/m\u00b2/s on the left scale, UV-B in W/m\u00b2 on the right. Grey bands are night');
   const CHARTS = [
-    ['PAR', chart('PAR', 'Photosynthetically active radiation, \u00b5mol/m\u00b2/s. Grey bands are night')], ['UVB', chart('UV-B', 'W/m\u00b2')],
     ['P', chart('Photosynthetic Capacity', 'Functional PSII fraction, 1 is fully working', {yDomain: [0, 1.04]})], ['D', chart('DNA Integrity', 'Left after repair, model units')],
     ['B', chart('Microalgae Growth', 'Relative to 1 at the start')], ['C_prot', chart('Proteins', 'Starts at 0.5')],
     ['C_lip', chart('Lipids', 'Starts at 0.2')], ['C_carb', chart('Carbohydrates', 'Starts at 0.3')]];
   const ftir = lineChart({...WAVE, title: 'FT-IR Spectrum (Final State)', yLabel: 'Built from the final protein, lipid and carbohydrate levels, not measured', height: 260, key: true});
+  const exporter = (name, text, fn) => h('button', {type: 'button', class: 'quiet', onclick: () => single ? fn() : toast('Run the simulation first.', true)}, icon(name), text);
+  const exportBar = h('div', {class: 'export'}, h('span', null, icon('download'), 'Export:'),
+    exporter('filetype-csv', 'Time-Series CSV', exportSeries), exporter('table', 'Summary CSV', exportSummary));
   const results = h('section', {class: 'results'}, error, h('p', {class: 'empty', text: 'Running simulation...'}));
 
   async function run(key) {
@@ -88,7 +100,7 @@ export function growthView({params, defaults, presets}) {
     try {
       if (key) {
         const data = await api('/api/compare', {scenario_a: asked, scenario_b: full(key)});
-        single = data.scenario_a; pair = {b: data.scenario_b, name: presets[key].label}; mode = 'compare';
+        single = data.scenario_a; pair = {b: data.scenario_b, name: presets[key].label, params: full(key)}; mode = 'compare';
       } else {
         single = await api('/api/simulate', asked); pair = null; mode = 'single';
       }
@@ -96,11 +108,14 @@ export function growthView({params, defaults, presets}) {
       draw();
     } catch (e) {
       if (e.name === 'AbortError') return;
-      error.textContent = 'Error: ' + e.message; error.hidden = false;
+      error.textContent = e.message; error.hidden = false;
     } finally {
       busy = false; results.classList.remove('busy'); refresh();
     }
   }
+
+  // The runs on screen: A is the sliders as they were run, B the preset compared with them.
+  const shownRuns = () => [{name: 'Current', data: single, params: ranWith}, ...(mode === 'compare' && pair ? [{name: pair.name, data: pair.b, params: pair.params}] : [])];
 
   function draw() {
     const a = single, b = mode === 'compare' && pair?.b, name = pair?.name;
@@ -116,12 +131,27 @@ export function growthView({params, defaults, presets}) {
         : h('strong', {text: num(va, 4)}));
     }));
     against.replaceChildren(...(b ? [h('span', {text: 'A: '}), h('strong', {text: 'Current sliders'}), h('span', {text: '  \u00b7  B: '}), h('strong', {text: name})] : []));
-    if (!results.contains(stats)) results.replaceChildren(error, tabs, against, stats, h('div', {class: 'chart-grid'}, CHARTS.map(c => c[1])), ftir);
+    if (!results.contains(stats)) results.replaceChildren(error, tabs, against, stats, exportBar, h('div', {class: 'chart-grid'}, forcing, CHARTS.map(c => c[1])), ftir);
+    // The original's names: PAR and UV-B for one run; PAR-Current, UVB-Current and so on for two.
+    forcing.update(b
+      ? [{id: 'par-a', name: 'PAR-Current', color: PAR, x: a.t, y: a.PAR}, {id: 'par-b', name: `PAR-${name}`, color: PAR, dash: true, x: b.t, y: b.PAR},
+        {id: 'uvb-a', name: 'UVB-Current', color: UVB, axis: 'right', x: a.t, y: a.UVB}, {id: 'uvb-b', name: `UVB-${name}`, color: UVB, dash: true, axis: 'right', x: b.t, y: b.UVB}]
+      : [{id: 'par-a', name: 'PAR', color: PAR, x: a.t, y: a.PAR}, {id: 'uvb-a', name: 'UV-B', color: UVB, axis: 'right', x: a.t, y: a.UVB}]);
     for (const [k, c] of CHARTS) c.update(pairOf('t', k));
     ftir.rename(b ? 'FT-IR Comparison' : 'FT-IR Spectrum (Final State)');
     ftir.update(pairOf('ftir_wavenumbers', 'ftir_absorbance'));
-    // One line needs no key; two lines get one on every chart.
-    results.classList.toggle('one-line', !b);
+  }
+
+  function exportSeries() {
+    const out = [['run', 'time_hours', 'day', ...SERIES]];
+    for (const {name, data} of shownRuns()) data.t.forEach((t, i) => out.push([name, t, Math.floor(t / 24) + 1, ...SERIES.map(k => data[k][i])]));
+    csv(fileName(['uvb_growth_timeseries'], 'csv'), out);
+  }
+
+  function exportSummary() {
+    const keys = Object.keys(params);
+    csv(fileName(['uvb_growth_summary'], 'csv'), [['run', ...STATS.map(([k]) => k), ...keys],
+      ...shownRuns().map(({name, data, params: used}) => [name, ...STATS.map(([k]) => data.summary[k]), ...keys.map(k => used[k])])]);
   }
 
   for (const k of Object.keys(params)) changed(k, true);
@@ -130,7 +160,8 @@ export function growthView({params, defaults, presets}) {
     h('div', {class: 'split'},
       h('aside', {class: 'settings', 'aria-label': 'Simulation settings'},
         h('section', {class: 'preset-row'}, preset, resetAll),
-        GROUPS.map(([group, mark, text], i) => h('details', {open: i < 1}, h('summary', null, icon(mark), text), slots.filter(x => x.group === group).map(x => x.node))),
+        GROUPS.map(([group, mark, title]) => folding({mark, title, folded: folded[group], onfold: v => { folded[group] = v; save('growthFolded', folded); }},
+          slots.filter(x => x.group === group).map(x => x.node))),
         h('div', {class: 'runbar'}, runButton, compareButton, status)),
       results),
     dialog);

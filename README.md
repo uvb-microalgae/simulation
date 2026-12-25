@@ -14,16 +14,16 @@ An interactive web application for simulating the effects of UV-B radiation on m
 
 ## Features
 
-- **Experiment** — Set the lamp, pick any of 14 filters and an exposure time. Results update as you change them, always next to a no-UV control. Tabs: Overview, Simulation, FT-IR Analysis, Mass Spectrometry, Report
-- **Scenarios** — Compare two to four of the Elsayed et al. (2015) scenarios side by side, next to your own experiment
+- **Experiment** — Set the lamp (up to 100 W/m² of UV-B at the sample), pick any of 14 filters and an exposure time (up to 72 h). Results update as you change them, always next to a no-UV control. Tabs: Overview, Simulation, FT-IR Analysis, Mass Spectrometry, Report
+- **Scenarios** — Reproduce Elsayed et al. (2015): the paper's WG280 runs at 0.9 W/m² for 4, 8 and 16 h and its control, plus four variations marked as not in the paper, side by side with your own experiment
 - **Growth over days** — The multi-day model with all 19 parameters, five presets, Single Run / Compare (current sliders against a preset)
 - **Measured data** — FT-IR band readings and the full spectra from the thesis: pick up to three, or show all 28
-- **Model and sources** — Equations, filters, FT-IR bands, the laboratory, references and the paper
-- **Export** — Time-series, summary and FT-IR CSV files, and a PNG of every chart
+- **Model and sources** — The model's equations as the code solves them, its assumptions, all parameters, filters, FT-IR bands, the laboratory, references and the paper
+- **Export** — CSV files on every page (named with the settings and date, and carrying the settings in their columns), and a PNG or SVG of every chart
 
 ## Front end
 
-Plain HTML, CSS and JavaScript modules with no build step: `templates/index.html`, `static/style.css` and `static/js/`. The charts are drawn by `static/js/chart.js`. The paper's scenarios are the `SAYED_PRESETS` list in `app.py`.
+Plain HTML, CSS and JavaScript modules with no build step: `templates/index.html`, `static/style.css` and `static/js/`. The charts are drawn by `static/js/chart.js`, lab runs are fetched and cached by `static/js/runs.js`, and the FT-IR bands every page shades are in `static/js/bands.js`. The paper's scenarios are the `SAYED_PRESETS` list in `app.py`.
 
 ## Model
 
@@ -43,6 +43,10 @@ python app.py
 ```
 
 Open http://localhost:7860
+
+The web app does not need matplotlib; only `UVBSimulation._plot_results`, which nothing in the app calls, does.
+
+Tests: `python -m unittest discover tests` (about 6 seconds).
 
 The login page asks for an access key. When `ACCESS_PASSWORD` is not set, it is the default in `app.py`.
 
