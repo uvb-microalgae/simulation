@@ -1,6 +1,7 @@
 // Growth over days: the full model under a day-and-night light cycle, with all 19 parameters.
-// Layout from the earlier design; labels use the original app's words wherever it had them.
-import {h, num, sig, api, load, save, numberField, toast, MINUS} from './util.js';
+// Run controls from the original Advanced Simulation (presets, Run Simulation, Compare Scenarios, Single Run / Compare);
+// charts from the new design. Labels use the original app's words.
+import {h, num, sig, api, load, save, numberField, segmented, MINUS} from './util.js';
 import {lineChart} from './chart.js';
 import {icon} from './icons.js';
 import {WAVE} from './lab.js';
@@ -14,7 +15,6 @@ const signed = v => (v > 0 ? '+' : v < 0 ? MINUS : '') + Math.abs(v).toFixed(1);
 export function growthView({params, defaults, presets}) {
   const values = {...defaults, ...load('growth', {})};
   const controls = {};
-  let shown = null, busy = false;
 
   // ── Parameters ──
   const slots = Object.entries(params).map(([key, p]) => {
@@ -34,33 +34,33 @@ export function growthView({params, defaults, presets}) {
     refresh();
   }
   function changed(key, quiet) { controls[key].reset.hidden = values[key] === defaults[key]; if (!quiet) refresh(); }
+  const full = key => ({...defaults, ...presets[key]?.params});
+  const options = () => Object.keys(presets).map(key => h('option', {value: key, text: presets[key].label}));
+  const same = other => other && Object.keys(params).every(key => values[key] === other[key]);
   function refresh() {
     save('growth', values);
-    const same = Object.keys(presets).find(k => Object.keys(defaults).every(p => values[p] === full(k)[p]));
-    presetRow.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.key === same)));
-    const stale = !shown || shown.key !== request().key;
+    preset.value = Object.keys(presets).find(key => same(full(key))) || '';
+    const stale = !same(ranWith);
     runButton.lastChild.textContent = busy ? 'Running simulation...' : 'Run Simulation';
-    runButton.disabled = busy || !stale;
-    status.replaceChildren(...(busy ? [] : stale && shown ? ['Adjust parameters and click ', h('strong', {text: 'Run Simulation'}), '.'] : stale ? [] : ['Charts match these settings.']));
-    results.classList.toggle('stale', Boolean(shown) && stale && !busy);
+    runButton.disabled = compareButton.disabled = busy;
+    status.replaceChildren(...(busy ? [] : stale && ranWith ? ['Adjust parameters and click ', h('strong', {text: 'Run Simulation'}), '.'] : []));
+    results.classList.toggle('stale', Boolean(ranWith) && stale && !busy);
   }
-  const full = key => ({...defaults, ...presets[key]?.params});
-  const label = key => presets[key].label;
 
-  const presetRow = h('div', {class: 'chips'}, Object.keys(presets).map(key => h('button', {type: 'button', 'data-key': key, text: label(key), onclick: () => { set(full(key)); run(); }})));
-  const compare = h('select', {onchange: () => { refresh(); run(); }, 'aria-label': 'Compare with'},
-    h('option', {value: '', text: 'Nothing'}), Object.keys(presets).map(key => h('option', {value: key, text: label(key)})), h('option', {value: 'kept', text: 'The run I kept', disabled: true}));
-  let kept = null;
-  const keep = h('button', {type: 'button', class: 'quiet', onclick: () => {
-    kept = {...values}; compare.lastChild.disabled = false; compare.value = 'kept'; toast('Kept. Change the settings and run again to see both.'); refresh();
-  }}, icon('layout-split'), 'Keep this run to compare');
+  // ── Presets and runs, as in the original Advanced Simulation ──
+  const preset = h('select', {'aria-label': 'Presets', onchange: () => preset.value && set(full(preset.value))}, h('option', {value: '', text: '-- Presets --'}), options());
+  const resetAll = h('button', {type: 'button', class: 'quiet', title: 'Reset', 'aria-label': 'Reset', onclick: () => set(defaults)}, icon('arrow-counterclockwise'));
   const runButton = h('button', {type: 'button', class: 'primary', onclick: () => run()}, icon('play-fill'), h('span', {text: 'Run Simulation'}));
+  const compareButton = h('button', {type: 'button', class: 'quiet', onclick: () => dialog.showModal()}, icon('layout-split'), 'Compare Scenarios');
   const status = h('p', {class: 'hint', role: 'status'});
-
-  function request() {
-    const other = compare.value === 'kept' ? kept : compare.value ? full(compare.value) : null;
-    return {a: {...values}, b: other, name: compare.value === 'kept' ? 'Kept run' : compare.value ? label(compare.value) : '', key: JSON.stringify([values, other])};
-  }
+  const other = h('select', {'aria-label': 'Scenario B'}, options());
+  const dialog = h('dialog', {class: 'small-dialog', 'aria-labelledby': 'compareTitle', onclick: e => { if (e.target === dialog) dialog.close(); }},
+    h('div', {class: 'dialog-head'}, h('h2', {id: 'compareTitle'}, icon('layout-split'), 'Compare Scenarios'), h('button', {type: 'button', class: 'plain-icon', 'aria-label': 'Close', onclick: () => dialog.close()}, icon('x-lg'))),
+    h('div', {class: 'dialog-body stack'}, h('p', null, 'Current sliders = ', h('strong', {text: 'Scenario A'}), '. Pick a preset for ', h('strong', {text: 'Scenario B'}), '.'), other,
+      h('button', {type: 'button', class: 'primary', onclick: () => { dialog.close(); run(other.value); }}, icon('play-fill'), 'Run Comparison')));
+  let single = null, pair = null, mode = 'single', ranWith = null, busy = false;
+  const tabs = segmented('Results', [['single', 'Single Run'], ['compare', 'Compare']], mode, v => { mode = v; draw(); }, 'tabs');
+  const compareTab = tabs.lastChild;
 
   // ── Results ──
   const error = h('p', {class: 'error', role: 'alert', hidden: true});
@@ -69,7 +69,7 @@ export function growthView({params, defaults, presets}) {
     xTicks: ([, to], w) => { const days = Math.round(to / 24), step = Math.max(1, Math.ceil(days / Math.max(2, w / 45))); return Array.from({length: Math.floor(days / step) + 1}, (_, i) => i * step * 24); },
     xTip: v => `Day ${Math.floor(v / 24) + 1}, ${String(Math.floor(v % 24)).padStart(2, '0')}:${String(Math.floor(v * 60 % 60)).padStart(2, '0')}`, shade: nights, ...extra});
   function nights([, end]) {
-    const out = [], dark = Math.min(24, 6 + (shown?.request.a.day_length ?? 12));
+    const out = [], dark = Math.min(24, 6 + (ranWith?.day_length ?? 12));
     for (let d = 0; d < end; d += 24) { out.push([d, Math.min(end, d + 6)]); if (dark < 24) out.push([Math.min(end, d + dark), Math.min(end, d + 24)]); }
     return out;
   }
@@ -81,14 +81,18 @@ export function growthView({params, defaults, presets}) {
   const ftir = lineChart({...WAVE, title: 'FT-IR Spectrum (Final State)', yLabel: 'Built from the final protein, lipid and carbohydrate levels, not measured', height: 300, key: true});
   const results = h('section', {class: 'results'}, error, h('p', {class: 'empty', text: 'Running simulation...'}));
 
-  async function run() {
+  async function run(key) {
     if (busy) return;
-    const ask = request();
+    const asked = {...values};
     busy = true; refresh(); results.classList.add('busy');
     try {
-      const data = ask.b ? await api('/api/compare', {scenario_a: ask.a, scenario_b: ask.b}) : {scenario_a: await api('/api/simulate', ask.a)};
-      shown = {key: ask.key, request: ask, a: data.scenario_a, b: data.scenario_b};
-      error.hidden = true;
+      if (key) {
+        const data = await api('/api/compare', {scenario_a: asked, scenario_b: full(key)});
+        single = data.scenario_a; pair = {b: data.scenario_b, name: presets[key].label}; mode = 'compare';
+      } else {
+        single = await api('/api/simulate', asked); pair = null; mode = 'single';
+      }
+      ranWith = asked; error.hidden = true;
       draw();
     } catch (e) {
       if (e.name === 'AbortError') return;
@@ -99,33 +103,37 @@ export function growthView({params, defaults, presets}) {
   }
 
   function draw() {
-    const {a, b, request: ask} = shown;
-    const pair = (xs, ys) => [{id: 'a', name: 'Current', color: A, x: a[xs], y: a[ys]}, ...(b ? [{id: 'b', name: ask.name, color: B, dash: true, x: b[xs], y: b[ys]}] : [])];
+    const a = single, b = mode === 'compare' && pair?.b, name = pair?.name;
+    tabs.set(mode);
+    compareTab.hidden = !pair;
+    tabs.hidden = !pair;
+    const pairOf = (xs, ys) => [{id: 'a', name: 'Current', color: A, x: a[xs], y: a[ys]}, ...(b ? [{id: 'b', name, color: B, dash: true, x: b[xs], y: b[ys]}] : [])];
+    stats.className = 'stats' + (b ? ' compare' : '');
     stats.replaceChildren(...STATS.map(([k, text]) => {
-      const v = a.summary[k], other = b?.summary[k];
-      return h('div', {class: 'stat'}, h('span', {text}), h('strong', {text: num(v, 4)}),
-        b && h('small', {text: `${num(other, 4)}${other ? ` (${signed((v - other) / other * 100)}%)` : ''}`}));
+      const va = a.summary[k], vb = b && b.summary[k];
+      return h('div', {class: 'stat'}, h('span', {text}), b
+        ? [h('p', null, 'A: ', h('strong', {text: num(va, 4)})), h('p', null, 'B: ', h('strong', {text: num(vb, 4)})), h('small', {text: vb ? `${signed((va - vb) / vb * 100)}%` : 'N/A'})]
+        : h('strong', {text: num(va, 4)}));
     }));
-    against.replaceChildren(...(b ? [h('span', {text: 'Compare with: '}), h('strong', {text: ask.name})] : []));
-    if (!results.contains(stats)) results.replaceChildren(error, against, stats, h('div', {class: 'chart-grid'}, CHARTS.map(c => c[1])), ftir);
+    against.replaceChildren(...(b ? [h('span', {text: 'A: '}), h('strong', {text: 'Current sliders'}), h('span', {text: '  \u00b7  B: '}), h('strong', {text: name})] : []));
+    if (!results.contains(stats)) results.replaceChildren(error, tabs, against, stats, h('div', {class: 'chart-grid'}, CHARTS.map(c => c[1])), ftir);
+    for (const [k, c] of CHARTS) c.update(pairOf('t', k));
+    ftir.rename(b ? 'FT-IR Comparison' : 'FT-IR Spectrum (Final State)');
+    ftir.update(pairOf('ftir_wavenumbers', 'ftir_absorbance'));
     // One line needs no key; two lines get one on every chart.
-    for (const [k, c] of CHARTS) c.update(pair('t', k));
-    ftir.update(pair('ftir_wavenumbers', 'ftir_absorbance'));
     results.classList.toggle('one-line', !b);
   }
 
   for (const k of Object.keys(params)) changed(k, true);
   refresh();
-  const root = h('div', null,
-    h('div', {class: 'view-head'}, h('h1', {text: 'Advanced Simulation'}),
-      h('p', {text: 'The same model under a daily light cycle, with PAR and UV-B rising and falling together. Start from a preset, then change any of its 19 parameters.'})),
+  const root = h('div', null, h('h1', {class: 'sr', text: 'Advanced Simulation'}),
     h('div', {class: 'split'},
       h('aside', {class: 'settings', 'aria-label': 'Simulation settings'},
-        h('section', null, h('h2', null, icon('sliders'), 'Presets'), presetRow,
-          h('label', {class: 'field compare-with'}, h('span', {text: 'Compare with'}), compare), keep),
+        h('section', {class: 'preset-row'}, preset, resetAll),
         GROUPS.map(([group, mark, text], i) => h('details', {open: i < 1}, h('summary', null, icon(mark), text), slots.filter(x => x.group === group).map(x => x.node))),
-        h('div', {class: 'runbar'}, runButton, status)),
-      results));
+        h('div', {class: 'runbar'}, runButton, compareButton, status)),
+      results),
+    dialog);
   let opened = false;
   root.onshow = () => { if (!opened) { opened = true; run(); } };
   return root;

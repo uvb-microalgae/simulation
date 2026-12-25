@@ -16,8 +16,8 @@ An interactive web application for simulating the effects of UV-B radiation on m
 
 - **Experiment** — Set the lamp, pick any of 14 filters and an exposure time. Results update as you change them, always next to a no-UV control. Tabs: Overview, Simulation, FT-IR Analysis, Mass Spectrometry, Report
 - **Scenarios** — Compare two to four of the Elsayed et al. (2015) scenarios side by side, next to your own experiment
-- **Growth over days** — The multi-day model with all 19 parameters, five presets, and a comparison with a preset or a kept run
-- **Measured data** — FT-IR band readings and the full spectra from the thesis
+- **Growth over days** — The multi-day model with all 19 parameters, five presets, Single Run / Compare (current sliders against a preset)
+- **Measured data** — FT-IR band readings and the full spectra from the thesis: pick up to three, or show all 28
 - **Model and sources** — Equations, filters, FT-IR bands, the laboratory, references and the paper
 - **Export** — Time-series, summary and FT-IR CSV files, and a PNG of every chart
 
