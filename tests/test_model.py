@@ -2,6 +2,7 @@
 python -m unittest tests.test_model
 """
 import csv
+import json
 import math
 import os
 import sys
@@ -13,27 +14,15 @@ from uvbmodel import model as M  # noqa: E402
 
 MINUS = '\u2212'
 
-# The manuscript's Table 4 as printed: PSII inhibition %, DNA damage, protein %, lipid %, carbohydrate %.
-TABLE4 = {
-    '1': ('99.0', '891.5', MINUS + '100', MINUS + '100', MINUS + '100'),
-    '2': ('98.3', '495.3', MINUS + '99.6', MINUS + '99.8', MINUS + '99.2'),
-    '3': ('99.4', '1485.8', MINUS + '100', MINUS + '100', MINUS + '100'),
-    '4': ('99.0', '250.3', MINUS + '91.1', MINUS + '94.2', MINUS + '88.6'),
-    '5': ('99.0', '1241.0', MINUS + '100', MINUS + '100', MINUS + '100'),
-    '6a': ('16.8', '1.8', '+1371', '+913', '+2015'),
-    '6b': ('3.9', '0.4', '+1662', '+1114', '+2437'),
-    '6c': ('0.8', '<0.1', '+1819', '+1223', '+2663'),
-    '6d': ('0.2', '<0.1', '+1860', '+1252', '+2722'),
-    '7': ('0.0', '0.0', '+27.8', '+49.0', '+45.2'),
-}
+# The manuscript's printed tables, kept in one file that the JavaScript and browser tests read too.
+with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'paper_tables.json'), encoding='utf-8') as _f:
+    _PRINTED = json.load(_f)
+# Table 4 as printed: PSII inhibition %, DNA damage, protein %, lipid %, carbohydrate %.
+TABLE4 = {run: tuple(cells) for run, cells in _PRINTED['table4'].items()}
 # What "<0.1" stands for when a number is needed.
 BELOW = 0.05
-
-# The manuscript's Table 3, model column, after 60 minutes: protein, lipid, carbohydrate.
-TABLE3_MODEL = {
-    280: (0.26, 0.21, 0.30), 290: (1.80, 1.52, 2.15), 300: (1.80, 1.52, 2.16), 310: (1.81, 1.53, 2.16),
-    320: (1.81, 1.53, 2.16), 400: (1.81, 1.53, 2.16), 420: (1.81, 1.53, 2.16),
-}
+# Table 3, model column, after 60 minutes: protein, lipid, carbohydrate.
+TABLE3_MODEL = {int(wavelength): tuple(values) for wavelength, values in _PRINTED['table3_model_60min'].items()}
 INITIAL = (0.5, 0.2, 0.3)
 THESIS_IRRADIANCE = 2.0  # W/m2, the value the fit assumes for the thesis exposures
 
