@@ -33,7 +33,7 @@
 
       <h4>2. Photosystem II</h4>
       <div class="doc-eq">dP/dt = &minus;k<sub>d,P</sub> &middot; (I<sub>PAR</sub> + &alpha; &middot; c &middot; I<sub>eff,UVB</sub>) &middot; P + k<sub>r,P</sub> &middot; (1 &minus; P)</div>
-      <p>Damage in proportion to the light, repair at a constant rate [8, 14]. &alpha; weights UV-B relative to visible light (PAR), and c = <span data-param="c_conv"></span> &micro;mol/J turns W/m&sup2; into a photon flux.</p>
+      <p>Damage in proportion to the light, repair at a constant rate [8, 14]. &alpha; weights UV-B relative to visible light (PAR), and c = <span data-param="c_conv"></span> &micro;mol/J is the factor commonly used to turn daylight PAR from W/m&sup2; into a photon flux (for 280 nm photons it would be 2.34 &micro;mol/J). Here it is a fixed scale: &alpha; is set too, so only the product &alpha;c enters the model.</p>
 
       <h4>3. DNA damage</h4>
       <div class="doc-eq">dD/dt = k<sub>d,D</sub> &middot; I<sub>eff,UVB</sub> &minus; (k<sub>r,photo</sub> &middot; I<sub>PAR</sub> + k<sub>r,dark</sub>) &middot; D</div>
@@ -44,7 +44,7 @@
 
       <h4>5. Biological weighting function (BWF)</h4>
       <div class="doc-eq">BWF(&lambda;) = f(&lambda;) &middot; 10<sup>(a + b &middot; &lambda;)</sup> &emsp; f(&lambda;) = 1 below <span data-param="bwf_step_nm"></span> nm, <span data-param="bwf_step_factor"></span> at <span data-param="bwf_step_nm"></span> nm and above</div>
-      <p>a = <span data-param="bwf_a"></span> and b = <span data-param="bwf_b"></span> per nm. These constants and the step were chosen to reproduce the contrast in the thesis data between 280 nm and all longer wavelengths; they were not taken from a published weighting function. The exponential alone makes 280 nm 5 times as effective as 290 nm; with the step the ratio is 500.</p>
+      <p>a = <span data-param="bwf_a"></span> and b = <span data-param="bwf_b"></span> per nm. These constants and the step were set by hand, not taken from a published weighting function. The thesis composition data barely constrain them, because the contrast there between 280 nm and longer wavelengths comes from the switches g and h; the weighting mainly sets the PSII and DNA results at each wavelength. The exponential alone makes 280 nm 5 times as effective as 290 nm; with the step the ratio is 500.</p>
 
       <h4>6. Cell composition</h4>
       <div class="doc-eq">dC<sub>i</sub>/dt = k<sub>syn,i</sub> &middot; &mu; &middot; B &minus; g(&lambda;) &middot; k<sub>UV,i</sub> &middot; I<sub>eff,UVB</sub> &middot; C<sub>i</sub> + h(&lambda;) &middot; k<sub>stress,i</sub> &middot; B &minus; k<sub>loss,i</sub> &middot; C<sub>i</sub></div>
@@ -59,6 +59,9 @@
         <li>Each filter stands for one wavelength, its nominal one. The model does not use a filter&rsquo;s bandwidth or transmission.</li>
         <li>The thesis did not report the irradiance at the sample. The fit assumed 2.0 W/m&sup2;; the fitted UV-loss constants scale inversely with that choice.</li>
         <li>Growth is exponential: nutrients, cell density and temperature are not modelled.</li>
+        <li>The six composition constants were fitted to the values at 60 minutes only. The model does not match the values at 15 and 30 minutes, and results for other times, lamp strengths or visible light extend the fit beyond its data: read them as the direction of change.</li>
+        <li>Above the step the stress term does not depend on lamp strength or wavelength; composition results there differ only through the effect of UV on growth.</li>
+        <li>Every run in the paper has no visible light. With visible light, photoreactivation keeps DNA damage far lower, so the paper&rsquo;s DNA results are an upper limit.</li>
         <li>The simulated FT-IR and mass spectra are illustrations built from the final protein, lipid and carbohydrate levels as fixed peaks. They are not measured and are not results of the paper.</li>
         <li>Results are shown with P between 0 and 1 and the other quantities at 0 or above.</li>
       </ul>
@@ -96,7 +99,7 @@
       <h3>How to cite</h3>
       <p>If you use this simulation, cite the paper and the archived version of the code.</p>
       <ul class="refs">
-        <li id="citePaper"><strong>Paper.</strong> El-Sayed, A. A., et al. Wavelength-dependent effects of UV-B radiation on microalgae: computational modeling, multi-scenario analysis, and application to protective compound synthesis. Manuscript in preparation; the journal reference will be added on publication.</li>
+        <li id="citePaper"><strong>Paper.</strong> El-Sayed, A. A., et al. Wavelength-dependent effects of UV-B radiation on microalgae: computational modelling, multi-scenario analysis, and application to protective compound synthesis. Manuscript in preparation; the journal reference will be added on publication.</li>
         <li id="citeCode"><strong>Code and data.</strong> UV-B Microalgae Simulation, version <span data-version></span>. The DOI will be added when this version is archived.</li>
       </ul>
       <p class="hint">Model, thesis experiments and manuscript: Ayman A. El-Sayed. Software, data curation, checking the program against the thesis data and the manuscript, and deployment: Sohaib Mohamed. Software, testing, and design and construction of the website: Youssef Ramadan.</p>

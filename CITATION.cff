@@ -3,9 +3,11 @@ message: "If you use this software, please cite the paper and this archived rele
 type: software
 title: "UV-B Microalgae Simulation"
 version: 1.0.0
+repository-code: "https://github.com/uvb-microalgae/simulation"
+url: "https://uvb-microalgae.github.io/simulation/"
 abstract: >-
   The model of the manuscript "Wavelength-Dependent Effects of UV-B Radiation on Microalgae:
-  Computational Modeling, Multi-Scenario Analysis, and Application to Protective Compound
+  Computational Modelling, Multi-Scenario Analysis, and Application to Protective Compound
   Synthesis": six ordinary differential equations for photosystem II, DNA damage, growth and
   cell composition under UV-B, the script that regenerates the manuscript's tables and figures,
   and a web page that runs the model in the browser.

@@ -179,7 +179,7 @@ class Site(unittest.TestCase):
     def test_model_page_shows_the_papers_values(self):
         self.open('sources')
         text = self.page.locator('.docs').text_content()
-        for expected in ('c = 4.56', '0.266, 0.315, 0.239', '0.389, 0.099, 0.334', '0.005, 0, 0.002', 'f(\u03bb) = 1 below 290 nm, 0.01 at 290 nm and above',
+        for expected in ('c = 4.56', '0.266, 0.315, 0.239', '0.389, 0.0988, 0.334', 'Photon conversion factor', '0.005, 0, 0.002', 'f(\u03bb) = 1 below 290 nm, 0.01 at 290 nm and above',
                          'Simulation version 1.0.0', 'How to cite', '[14] Cullen, J. J., & Neale, P. J. (1994)'):
             self.assertIn(expected, text)
         self.assertEqual(self.page.locator('#filterRows tr').count(), 8)

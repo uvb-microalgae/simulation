@@ -127,7 +127,7 @@ const PARAMETERS = [
   ['Maximum specific growth rate', '\u03bc_max', ['mu_max'], 'h\u207b\u00b9', 'Set'],
   ['PSII damage rate constant', 'k_d,P', ['kd_p'], 'm\u00b2 s \u00b5mol\u207b\u00b9 h\u207b\u00b9', 'Set'],
   ['UV-B weighting for PSII', '\u03b1', ['alpha'], '', 'Set'],
-  ['UV-B energy to photon flux', 'c', ['c_conv'], '\u00b5mol J\u207b\u00b9', 'Set'],
+  ['Photon conversion factor', 'c', ['c_conv'], '\u00b5mol J\u207b\u00b9', 'Set'],
   ['PSII repair rate constant', 'k_r,P', ['kr_p'], 'h\u207b\u00b9', 'Set'],
   ['DNA damage rate constant', 'k_d,D', ['kd_d'], 'units m\u00b2 W\u207b\u00b9 h\u207b\u00b9', 'Set'],
   ['Photoreactivation rate constant', 'k_r,photo', ['kr_photo'], 'm\u00b2 s \u00b5mol\u207b\u00b9 h\u207b\u00b9', 'Set'],
@@ -144,7 +144,7 @@ const PARAMETERS = [
 // "k_d,P" -> k with d,P below it.
 const symbol = text => { const [base, sub] = text.split('_'); return sub ? h('span', null, base, h('sub', {text: sub})) : text; };
 // Fitted values to three decimals, as the paper's Table 2 prints them; set values as written.
-const valueText = (value, source) => (source === 'Fitted' ? value.toFixed(3) : String(value)).replace('-', '\u2212');
+const valueText = (value, source) => (source === 'Fitted' ? value.toPrecision(3) : String(value)).replace('-', '\u2212');
 const dash = value => value == null ? '\u2014' : String(value);
 
 export function sourcesView({filters, params, version}) {
