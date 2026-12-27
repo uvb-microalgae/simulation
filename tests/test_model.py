@@ -2,11 +2,16 @@
 python -m unittest tests.test_model
 """
 import csv
+import importlib.util
 import json
 import math
 import os
+import shutil
 import sys
+import tempfile
 import unittest
+
+import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -135,6 +140,40 @@ class DerivedFigures(unittest.TestCase):
         self.assertAlmostEqual(10 ** (M.PARAMS['bwf_b'] * (280 - 290)), 5, delta=0.05)
         steady = M.run_exposure(280, 0.9, 1)['P'][-1] * 100
         self.assertAlmostEqual(steady, 1.0, delta=0.05)
+
+
+class FittedValues(unittest.TestCase):
+    def test_the_model_file_alone_holds_the_fitted_values(self):
+        # Copied on its own, model.py must still give Table 4, so the six fitted values cannot come from a generated file.
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(root, 'paper', 'out', 'fit.json'), encoding='utf-8') as f:
+            fitted = json.load(f)['values']
+        with tempfile.TemporaryDirectory() as folder:
+            copy = shutil.copy(M.__file__, os.path.join(folder, 'model.py'))
+            spec = importlib.util.spec_from_file_location('model_alone', copy)
+            alone = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(alone)
+        for name, value in fitted.items():
+            self.assertEqual(alone.PARAMS[name], value, name)
+
+
+class ExactSolutions(unittest.TestCase):
+    def test_psii_and_dna_damage_follow_their_exact_solutions(self):
+        # Under constant light, P and D obey linear equations whose solutions need no numerical solver.
+        p = M.PARAMS
+        for wavelength, uvb, hours, par in ((280, 0.9, 16, 0.0), (280, 100.0, 72, 2000.0), (290, 0.9, 16, 100.0)):
+            with self.subTest(wavelength=wavelength, uvb=uvb, hours=hours, par=par):
+                result = M.run_exposure(wavelength, uvb, hours, par)
+                t = np.asarray(result['t'])
+                i_eff = uvb * M.bwf(wavelength)
+                p_rate = p['kd_p'] * (par + p['alpha'] * p['c_conv'] * i_eff) + p['kr_p']
+                p_steady = p['kr_p'] / p_rate
+                d_rate = p['kr_photo'] * par + p['kr_dark']
+                d_steady = p['kd_d'] * i_eff / d_rate
+                exact_p = p_steady + (p['p0'] - p_steady) * np.exp(-p_rate * t)
+                exact_d = d_steady + (p['d0'] - d_steady) * np.exp(-d_rate * t)
+                self.assertLess(np.max(np.abs(result['P'] - exact_p)), 1e-6)
+                self.assertLess(np.max(np.abs(result['D'] - exact_d) / np.maximum(exact_d, 1.0)), 1e-6)
 
 
 if __name__ == '__main__':

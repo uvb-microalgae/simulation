@@ -6,7 +6,6 @@ site/static/params.json, which tools/write_golden.py writes from here.
 
 Time is in hours, UV-B irradiance in W/m2 at the sample, visible light in umol/m2/s.
 """
-import json
 from pathlib import Path
 
 import numpy as np
@@ -14,10 +13,9 @@ from scipy.integrate import solve_ivp
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = ROOT / 'site' / 'data'  # the thesis data, served by the site as it is
-FIT_FILE = ROOT / 'paper' / 'out' / 'fit.json'
 
-# Table 2. The six fitted values (kuv_*, kstress_*) are written here as the table prints them;
-# paper/out/fit.json, which paper/reproduce.py writes, replaces them with the fit's own digits.
+# Table 2. The six fitted values (kuv_*, kstress_*) are the fit's own, to six significant figures, as the table's
+# caption gives them. paper/reproduce.py fits them again and writes paper/out/fit.json; a test holds the two equal.
 PARAMS = {
     'mu_max': 0.05,           # maximum specific growth rate, 1/h
     'kd_p': 3.6e-3,           # PSII damage rate constant, m2 s / umol / h
@@ -33,14 +31,11 @@ PARAMS = {
     'bwf_step_nm': 290.0,     # at and above this wavelength the weighting is multiplied by the step factor
     'bwf_step_factor': 0.01,
     'ksyn_prot': 0.15, 'ksyn_lip': 0.08, 'ksyn_carb': 0.12,              # growth-linked synthesis
-    'kuv_prot': 0.266, 'kuv_lip': 0.315, 'kuv_carb': 0.239,              # UV-driven loss, m2 / W / h (fitted)
-    'kstress_prot': 0.389, 'kstress_lip': 0.099, 'kstress_carb': 0.334,  # stress-induced accumulation, 1/h (fitted)
+    'kuv_prot': 0.265574, 'kuv_lip': 0.314604, 'kuv_carb': 0.239267,     # UV-driven loss, m2 / W / h (fitted)
+    'kstress_prot': 0.389191, 'kstress_lip': 0.098784, 'kstress_carb': 0.334196,  # stress-induced accumulation, 1/h (fitted)
     'kloss_prot': 0.005, 'kloss_lip': 0.0, 'kloss_carb': 0.002,          # basal turnover, 1/h
     'p0': 1.0, 'd0': 0.0, 'b0': 1.0, 'prot0': 0.5, 'lip0': 0.2, 'carb0': 0.3,  # initial state
 }
-
-if FIT_FILE.exists():
-    PARAMS.update(json.loads(FIT_FILE.read_text(encoding='utf-8'))['values'])
 
 COMPONENTS = ('prot', 'lip', 'carb')
 STATE = ('P', 'D', 'B', 'C_prot', 'C_lip', 'C_carb')
