@@ -39,9 +39,12 @@ class Golden(unittest.TestCase):
         self.assertTrue(same(stored('tests/golden.json'), self.golden), 'tests/golden.json is out of date')
 
     def test_params_file_has_what_the_site_reads(self):
-        self.assertEqual(sorted(self.params), ['filters', 'limits', 'params', 'scenarios', 'version'])
+        self.assertEqual(sorted(self.params), ['filters', 'limits', 'params', 'scenarios', 'spectra', 'version'])
         self.assertEqual([s['id'] for s in self.params['scenarios']], ['1', '2', '3', '4', '5', '6a', '6b', '6c', '6d', '7'])
         self.assertEqual(self.params['params']['bwf_step_factor'], 0.01)
+
+    def test_spectra_file_is_current(self):
+        self.assertTrue(same(stored('tests/golden_spectra.json'), W.build_spectra()), 'tests/golden_spectra.json is out of date')
 
     def test_golden_covers_the_inputs(self):
         inputs = [case['input'] for case in self.golden]

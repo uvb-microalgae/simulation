@@ -46,17 +46,25 @@ COMPONENTS = ('prot', 'lip', 'carb')
 STATE = ('P', 'D', 'B', 'C_prot', 'C_lip', 'C_carb')
 
 # The ten runs of the manuscript's Table 4, in its order and numbering. No run has visible light.
+# "filter" is the filter the site ticks for the run: the WG280 cut-off filter of the Nostoc experiment for the
+# runs at 280 nm, the interference filter of the same nominal wavelength for the others, none for the control.
+def _run(run_id, label, wavelength_nm, uvb_w_m2, hours):
+    filter_name = None if wavelength_nm is None else ('WG-280nm' if wavelength_nm == 280 else f'IF-{wavelength_nm}nm')
+    return {'id': run_id, 'label': label, 'wavelength_nm': wavelength_nm, 'filter': filter_name,
+            'uvb_w_m2': uvb_w_m2, 'hours': hours, 'par_umol': 0}
+
+
 SCENARIOS = [
-    {'id': '1', 'label': 'Standard', 'wavelength_nm': 280, 'uvb_w_m2': 0.9, 'hours': 16, 'par_umol': 0},
-    {'id': '2', 'label': 'Reduced intensity', 'wavelength_nm': 280, 'uvb_w_m2': 0.5, 'hours': 16, 'par_umol': 0},
-    {'id': '3', 'label': 'Increased intensity', 'wavelength_nm': 280, 'uvb_w_m2': 1.5, 'hours': 16, 'par_umol': 0},
-    {'id': '4', 'label': 'Short exposure', 'wavelength_nm': 280, 'uvb_w_m2': 0.9, 'hours': 4, 'par_umol': 0},
-    {'id': '5', 'label': 'Extended exposure', 'wavelength_nm': 280, 'uvb_w_m2': 0.9, 'hours': 24, 'par_umol': 0},
-    {'id': '6a', 'label': 'Wavelength comparison, 290 nm', 'wavelength_nm': 290, 'uvb_w_m2': 0.9, 'hours': 16, 'par_umol': 0},
-    {'id': '6b', 'label': 'Wavelength comparison, 300 nm', 'wavelength_nm': 300, 'uvb_w_m2': 0.9, 'hours': 16, 'par_umol': 0},
-    {'id': '6c', 'label': 'Wavelength comparison, 310 nm', 'wavelength_nm': 310, 'uvb_w_m2': 0.9, 'hours': 16, 'par_umol': 0},
-    {'id': '6d', 'label': 'Wavelength comparison, 320 nm', 'wavelength_nm': 320, 'uvb_w_m2': 0.9, 'hours': 16, 'par_umol': 0},
-    {'id': '7', 'label': 'Control', 'wavelength_nm': None, 'uvb_w_m2': 0.0, 'hours': 16, 'par_umol': 0},
+    _run('1', 'Standard', 280, 0.9, 16),
+    _run('2', 'Reduced intensity', 280, 0.5, 16),
+    _run('3', 'Increased intensity', 280, 1.5, 16),
+    _run('4', 'Short exposure', 280, 0.9, 4),
+    _run('5', 'Extended exposure', 280, 0.9, 24),
+    _run('6a', 'Wavelength comparison, 290 nm', 290, 0.9, 16),
+    _run('6b', 'Wavelength comparison, 300 nm', 300, 0.9, 16),
+    _run('6c', 'Wavelength comparison, 310 nm', 310, 0.9, 16),
+    _run('6d', 'Wavelength comparison, 320 nm', 320, 0.9, 16),
+    _run('7', 'Control', None, 0.0, 16),
 ]
 
 # The manuscript's Table 1, plus the WG280 cut-off filter of the Nostoc experiment, which the

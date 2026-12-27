@@ -49,6 +49,16 @@ class Scenarios(unittest.TestCase):
         self.assertEqual([s['id'] for s in M.SCENARIOS], ['1', '2', '3', '4', '5', '6a', '6b', '6c', '6d', '7'])
         self.assertTrue(all(s['par_umol'] == 0 for s in M.SCENARIOS))
 
+    def test_each_run_names_a_filter_of_its_wavelength(self):
+        filters = {f['name']: f['wavelength_nm'] for f in M.FILTERS}
+        for s in M.SCENARIOS:
+            if s['uvb_w_m2'] > 0:
+                self.assertEqual(filters[s['filter']], s['wavelength_nm'], s['id'])
+            else:
+                self.assertIsNone(s['filter'], s['id'])
+        # The standard run is the WG280 cut-off filter of the Nostoc experiment.
+        self.assertEqual(M.SCENARIOS[0]['filter'], 'WG-280nm')
+
 
 class Table4(unittest.TestCase):
     @classmethod

@@ -38,6 +38,7 @@
       "id": "1",
       "label": "Standard",
       "wavelength_nm": 280,
+      "filter": "WG-280nm",
       "uvb_w_m2": 0.9,
       "hours": 16,
       "par_umol": 0
@@ -46,6 +47,7 @@
       "id": "2",
       "label": "Reduced intensity",
       "wavelength_nm": 280,
+      "filter": "WG-280nm",
       "uvb_w_m2": 0.5,
       "hours": 16,
       "par_umol": 0
@@ -54,6 +56,7 @@
       "id": "3",
       "label": "Increased intensity",
       "wavelength_nm": 280,
+      "filter": "WG-280nm",
       "uvb_w_m2": 1.5,
       "hours": 16,
       "par_umol": 0
@@ -62,6 +65,7 @@
       "id": "4",
       "label": "Short exposure",
       "wavelength_nm": 280,
+      "filter": "WG-280nm",
       "uvb_w_m2": 0.9,
       "hours": 4,
       "par_umol": 0
@@ -70,6 +74,7 @@
       "id": "5",
       "label": "Extended exposure",
       "wavelength_nm": 280,
+      "filter": "WG-280nm",
       "uvb_w_m2": 0.9,
       "hours": 24,
       "par_umol": 0
@@ -78,6 +83,7 @@
       "id": "6a",
       "label": "Wavelength comparison, 290 nm",
       "wavelength_nm": 290,
+      "filter": "IF-290nm",
       "uvb_w_m2": 0.9,
       "hours": 16,
       "par_umol": 0
@@ -86,6 +92,7 @@
       "id": "6b",
       "label": "Wavelength comparison, 300 nm",
       "wavelength_nm": 300,
+      "filter": "IF-300nm",
       "uvb_w_m2": 0.9,
       "hours": 16,
       "par_umol": 0
@@ -94,6 +101,7 @@
       "id": "6c",
       "label": "Wavelength comparison, 310 nm",
       "wavelength_nm": 310,
+      "filter": "IF-310nm",
       "uvb_w_m2": 0.9,
       "hours": 16,
       "par_umol": 0
@@ -102,6 +110,7 @@
       "id": "6d",
       "label": "Wavelength comparison, 320 nm",
       "wavelength_nm": 320,
+      "filter": "IF-320nm",
       "uvb_w_m2": 0.9,
       "hours": 16,
       "par_umol": 0
@@ -110,6 +119,7 @@
       "id": "7",
       "label": "Control",
       "wavelength_nm": null,
+      "filter": null,
       "uvb_w_m2": 0.0,
       "hours": 16,
       "par_umol": 0
@@ -185,5 +195,100 @@
     "max_lamp_irradiance": 100.0,
     "max_exposure_minutes": 4320,
     "max_par_umol": 2000.0
+  },
+  "spectra": {
+    "ftir": {
+      "from": 400.0,
+      "to": 4000.0,
+      "points": 1000,
+      "baseline": 0.1,
+      "peaks": {
+        "prot": [
+          [
+            1650,
+            1.0,
+            10
+          ],
+          [
+            1545,
+            0.7,
+            10
+          ]
+        ],
+        "lip": [
+          [
+            2925,
+            1.2,
+            15
+          ],
+          [
+            2850,
+            1.0,
+            15
+          ],
+          [
+            1740,
+            0.8,
+            10
+          ]
+        ],
+        "carb": [
+          [
+            1050,
+            0.9,
+            20
+          ],
+          [
+            1020,
+            0.8,
+            20
+          ]
+        ]
+      }
+    },
+    "mass": {
+      "from": 100.0,
+      "to": 1000.0,
+      "points": 200,
+      "baseline": 0.0,
+      "peaks": {
+        "prot": [
+          [
+            300,
+            5.0,
+            50
+          ],
+          [
+            450,
+            3.0,
+            60
+          ]
+        ],
+        "lip": [
+          [
+            200,
+            8.0,
+            40
+          ],
+          [
+            550,
+            6.0,
+            70
+          ]
+        ],
+        "carb": [
+          [
+            180,
+            4.0,
+            30
+          ],
+          [
+            360,
+            3.0,
+            50
+          ]
+        ]
+      }
+    }
   }
 }

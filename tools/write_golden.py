@@ -1,7 +1,8 @@
 """Writes the two files that tie the site to the Python model:
 
-    site/static/params.json   parameters, scenarios, filters and limits, read by the site
-    tests/golden.json         inputs with the state the model reaches, which the JavaScript model must match
+    site/static/params.json     parameters, scenarios, filters, limits and spectrum peaks, read by the site
+    tests/golden.json           inputs with the state the model reaches, which the JavaScript model must match
+    tests/golden_spectra.json   three simulated spectra, which the JavaScript spectra must match
 
 Run from the project folder after any change to uvbmodel/model.py or paper/out/fit.json:
 
@@ -16,9 +17,11 @@ sys.path.insert(0, str(ROOT))
 
 import uvbmodel  # noqa: E402
 from uvbmodel import model as M  # noqa: E402
+from uvbmodel import spectra as S  # noqa: E402
 
 PARAMS_FILE = ROOT / 'site' / 'static' / 'params.json'
 GOLDEN_FILE = ROOT / 'tests' / 'golden.json'
+SPECTRA_FILE = ROOT / 'tests' / 'golden_spectra.json'
 REFERENCE_SOLVER = {'method': 'Radau', 'rtol': 1e-11, 'atol': 1e-13}
 
 
@@ -46,6 +49,7 @@ def build():
         'scenarios': [dict(s) for s in M.SCENARIOS],
         'filters': [dict(f) for f in M.FILTERS],
         'limits': dict(M.LIMITS),
+        'spectra': S.SPEC,
     }
     golden = []
     for case in inputs():
@@ -58,6 +62,15 @@ def build():
     return params, golden
 
 
+def build_spectra():
+    """Three simulated spectra: both kinds at the starting composition, and FT-IR after a change."""
+    cases = []
+    for kind, composition in (('ftir', (0.5, 0.2, 0.3)), ('ftir', (0.13, 0.31, 0.65)), ('mass', (0.5, 0.2, 0.3))):
+        x, y = S.spectrum(kind, *composition)
+        cases.append({'kind': kind, 'input': list(composition), 'x': [float(v) for v in x], 'y': [float(v) for v in y]})
+    return cases
+
+
 def main():
     params, golden = build()
     PARAMS_FILE.parent.mkdir(parents=True, exist_ok=True)
@@ -65,7 +78,10 @@ def main():
     lines = ',\n'.join('  ' + json.dumps(case) for case in golden)
     GOLDEN_FILE.write_text('[\n' + lines + '\n]\n', encoding='utf-8')
     print(f'{PARAMS_FILE.relative_to(ROOT)}: {len(params["params"])} parameters, {len(params["scenarios"])} scenarios')
+    spectra = build_spectra()
+    SPECTRA_FILE.write_text('[\n' + ',\n'.join('  ' + json.dumps(case) for case in spectra) + '\n]\n', encoding='utf-8')
     print(f'{GOLDEN_FILE.relative_to(ROOT)}: {len(golden)} cases')
+    print(f'{SPECTRA_FILE.relative_to(ROOT)}: {len(spectra)} spectra')
 
 
 if __name__ == '__main__':
