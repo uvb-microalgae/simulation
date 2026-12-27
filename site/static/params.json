@@ -1,0 +1,189 @@
+{
+  "version": "1.0.0",
+  "params": {
+    "mu_max": 0.05,
+    "kd_p": 0.0036,
+    "alpha": 1500.0,
+    "c_conv": 4.56,
+    "kr_p": 0.55,
+    "kd_d": 28.8,
+    "kr_photo": 3.6,
+    "kr_dark": 0.02,
+    "beta": 2.0,
+    "bwf_a": 20.0,
+    "bwf_b": -0.07,
+    "bwf_step_nm": 290.0,
+    "bwf_step_factor": 0.01,
+    "ksyn_prot": 0.15,
+    "ksyn_lip": 0.08,
+    "ksyn_carb": 0.12,
+    "kuv_prot": 0.265574,
+    "kuv_lip": 0.314604,
+    "kuv_carb": 0.239267,
+    "kstress_prot": 0.389191,
+    "kstress_lip": 0.098784,
+    "kstress_carb": 0.334196,
+    "kloss_prot": 0.005,
+    "kloss_lip": 0.0,
+    "kloss_carb": 0.002,
+    "p0": 1.0,
+    "d0": 0.0,
+    "b0": 1.0,
+    "prot0": 0.5,
+    "lip0": 0.2,
+    "carb0": 0.3
+  },
+  "scenarios": [
+    {
+      "id": "1",
+      "label": "Standard",
+      "wavelength_nm": 280,
+      "uvb_w_m2": 0.9,
+      "hours": 16,
+      "par_umol": 0
+    },
+    {
+      "id": "2",
+      "label": "Reduced intensity",
+      "wavelength_nm": 280,
+      "uvb_w_m2": 0.5,
+      "hours": 16,
+      "par_umol": 0
+    },
+    {
+      "id": "3",
+      "label": "Increased intensity",
+      "wavelength_nm": 280,
+      "uvb_w_m2": 1.5,
+      "hours": 16,
+      "par_umol": 0
+    },
+    {
+      "id": "4",
+      "label": "Short exposure",
+      "wavelength_nm": 280,
+      "uvb_w_m2": 0.9,
+      "hours": 4,
+      "par_umol": 0
+    },
+    {
+      "id": "5",
+      "label": "Extended exposure",
+      "wavelength_nm": 280,
+      "uvb_w_m2": 0.9,
+      "hours": 24,
+      "par_umol": 0
+    },
+    {
+      "id": "6a",
+      "label": "Wavelength comparison, 290 nm",
+      "wavelength_nm": 290,
+      "uvb_w_m2": 0.9,
+      "hours": 16,
+      "par_umol": 0
+    },
+    {
+      "id": "6b",
+      "label": "Wavelength comparison, 300 nm",
+      "wavelength_nm": 300,
+      "uvb_w_m2": 0.9,
+      "hours": 16,
+      "par_umol": 0
+    },
+    {
+      "id": "6c",
+      "label": "Wavelength comparison, 310 nm",
+      "wavelength_nm": 310,
+      "uvb_w_m2": 0.9,
+      "hours": 16,
+      "par_umol": 0
+    },
+    {
+      "id": "6d",
+      "label": "Wavelength comparison, 320 nm",
+      "wavelength_nm": 320,
+      "uvb_w_m2": 0.9,
+      "hours": 16,
+      "par_umol": 0
+    },
+    {
+      "id": "7",
+      "label": "Control",
+      "wavelength_nm": null,
+      "uvb_w_m2": 0.0,
+      "hours": 16,
+      "par_umol": 0
+    }
+  ],
+  "filters": [
+    {
+      "name": "IF-280nm",
+      "type": "Interference filter",
+      "wavelength_nm": 280,
+      "centre_nm": 281.3,
+      "bandwidth_nm": 10.3,
+      "peak_transmission_pct": 17.9
+    },
+    {
+      "name": "IF-290nm",
+      "type": "Interference filter",
+      "wavelength_nm": 290,
+      "centre_nm": 289.5,
+      "bandwidth_nm": 9.9,
+      "peak_transmission_pct": 16.5
+    },
+    {
+      "name": "IF-300nm",
+      "type": "Interference filter",
+      "wavelength_nm": 300,
+      "centre_nm": 302.0,
+      "bandwidth_nm": 12.0,
+      "peak_transmission_pct": 18.6
+    },
+    {
+      "name": "IF-310nm",
+      "type": "Interference filter",
+      "wavelength_nm": 310,
+      "centre_nm": 311.1,
+      "bandwidth_nm": 11.6,
+      "peak_transmission_pct": 16.3
+    },
+    {
+      "name": "IF-320nm",
+      "type": "Interference filter",
+      "wavelength_nm": 320,
+      "centre_nm": 322.0,
+      "bandwidth_nm": 11.0,
+      "peak_transmission_pct": 27.0
+    },
+    {
+      "name": "IF-400nm",
+      "type": "Interference filter",
+      "wavelength_nm": 400,
+      "centre_nm": 400.9,
+      "bandwidth_nm": 10.5,
+      "peak_transmission_pct": 49.5
+    },
+    {
+      "name": "IF-420nm",
+      "type": "Interference filter",
+      "wavelength_nm": 420,
+      "centre_nm": 421.2,
+      "bandwidth_nm": 9.8,
+      "peak_transmission_pct": 45.3
+    },
+    {
+      "name": "WG-280nm",
+      "type": "Cut-off filter (Schott WG280), treated as 280 nm",
+      "wavelength_nm": 280,
+      "centre_nm": null,
+      "bandwidth_nm": null,
+      "peak_transmission_pct": null
+    }
+  ],
+  "limits": {
+    "max_lamp_irradiance": 100.0,
+    "max_exposure_minutes": 4320,
+    "max_par_umol": 2000.0
+  }
+}
