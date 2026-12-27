@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UV-B Microalgae Simulation</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%231c5fc9'/%3E%3Crect x='2.5' y='3' width='2' height='10' fill='%23fff'/%3E%3Ccircle cx='10' cy='8' r='3.6' fill='%2394d07a'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="static/style.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="#experiment"><i></i>UV-B Microalgae Simulation</a>
+  <nav aria-label="Main">
+    <a href="#experiment">Experiment</a>
+    <a href="#scenarios">Scenarios</a>
+    <a href="#measured">Measured data</a>
+    <a href="#sources">Model and sources</a>
+  </nav>
+</header>
+
+<main id="view"><p class="empty loading">Loading...</p></main>
+
+<template id="sourcesDoc">
+  <h2 class="page-title"><svg class="icon" viewBox="0 0 16 16" width="16" height="16" fill="currentColor" fill-rule="evenodd" aria-hidden="true"><path d="M1 2.828c.885-.37 2.154-.769 3.388-.893 1.33-.134 2.458.063 3.112.752v9.746c-.935-.53-2.12-.603-3.213-.493-1.18.12-2.37.461-3.287.811zm7.5-.141c.654-.689 1.782-.886 3.112-.752 1.234.124 2.503.523 3.388.893v9.923c-.918-.35-2.107-.692-3.287-.81-1.094-.111-2.278-.039-3.213.492zM8 1.783C7.015.936 5.587.81 4.287.94c-1.514.153-3.042.672-3.994 1.105A.5.5 0 0 0 0 2.5v11a.5.5 0 0 0 .707.455c.882-.4 2.303-.881 3.68-1.02 1.409-.142 2.59.087 3.223.877a.5.5 0 0 0 .78 0c.633-.79 1.814-1.019 3.222-.877 1.378.139 2.8.62 3.681 1.02A.5.5 0 0 0 16 13.5v-11a.5.5 0 0 0-.293-.455c-.952-.433-2.48-.952-3.994-1.105C10.413.809 8.985.936 8 1.783"/></svg>Model and sources</h2>
+  <div class="docs">
+      <h3>Mathematical model</h3>
+      <p>The simulation solves six coupled ordinary differential equations for the response of microalgae to UV-B. It is the model of the paper named under How to cite, with the same equations and parameter values; the numbered references are the paper&rsquo;s.</p>
+      <p class="hint">Time t is in hours. The state is P, the fraction of functional photosystem II (0 to 1); D, DNA damage (arbitrary units); B, biomass; and C<sub>prot</sub>, C<sub>lip</sub>, C<sub>carb</sub>, the protein, lipid and carbohydrate content (normalised units).</p>
+
+      <h4>1. Effective UV-B irradiance</h4>
+      <div class="doc-eq">I<sub>eff,UVB</sub> = I<sub>UVB</sub> &middot; BWF(&lambda;)</div>
+      <p>An exposure is treated as one wavelength &lambda;, the filter&rsquo;s nominal wavelength. I<sub>UVB</sub> is the irradiance at the sample in W/m&sup2;.</p>
+
+      <h4>2. Photosystem II</h4>
+      <div class="doc-eq">dP/dt = &minus;k<sub>d,P</sub> &middot; (I<sub>PAR</sub> + &alpha; &middot; c &middot; I<sub>eff,UVB</sub>) &middot; P + k<sub>r,P</sub> &middot; (1 &minus; P)</div>
+      <p>Damage in proportion to the light, repair at a constant rate [8, 14]. &alpha; weights UV-B relative to visible light (PAR), and c = <span data-param="c_conv"></span> &micro;mol/J turns W/m&sup2; into a photon flux.</p>
+
+      <h4>3. DNA damage</h4>
+      <div class="doc-eq">dD/dt = k<sub>d,D</sub> &middot; I<sub>eff,UVB</sub> &minus; (k<sub>r,photo</sub> &middot; I<sub>PAR</sub> + k<sub>r,dark</sub>) &middot; D</div>
+      <p>Two repair pathways: photoreactivation, which needs visible light, and dark repair [10].</p>
+
+      <h4>4. Growth</h4>
+      <div class="doc-eq">&mu; = &mu;<sub>max</sub> &middot; P &middot; e<sup>&minus;&beta;D</sup> &emsp; dB/dt = &mu; &middot; B</div>
+
+      <h4>5. Biological weighting function (BWF)</h4>
+      <div class="doc-eq">BWF(&lambda;) = f(&lambda;) &middot; 10<sup>(a + b &middot; &lambda;)</sup> &emsp; f(&lambda;) = 1 below <span data-param="bwf_step_nm"></span> nm, <span data-param="bwf_step_factor"></span> at <span data-param="bwf_step_nm"></span> nm and above</div>
+      <p>a = <span data-param="bwf_a"></span> and b = <span data-param="bwf_b"></span> per nm. These constants and the step were chosen to reproduce the contrast in the thesis data between 280 nm and all longer wavelengths; they were not taken from a published weighting function. The exponential alone makes 280 nm 5 times as effective as 290 nm; with the step the ratio is 500.</p>
+
+      <h4>6. Cell composition</h4>
+      <div class="doc-eq">dC<sub>i</sub>/dt = k<sub>syn,i</sub> &middot; &mu; &middot; B &minus; g(&lambda;) &middot; k<sub>UV,i</sub> &middot; I<sub>eff,UVB</sub> &middot; C<sub>i</sub> + h(&lambda;) &middot; k<sub>stress,i</sub> &middot; B &minus; k<sub>loss,i</sub> &middot; C<sub>i</sub></div>
+      <p>For each component i (protein, lipid, carbohydrate): synthesis with growth, UV-driven loss, stress-induced accumulation and basal turnover. With UV-B on, g = 1 and h = 0 below <span data-param="bwf_step_nm"></span> nm, and g = 0 and h = 1 at <span data-param="bwf_step_nm"></span> nm and above; without UV-B both are 0. So UV-driven loss acts only below <span data-param="bwf_step_nm"></span> nm and stress-induced accumulation only at <span data-param="bwf_step_nm"></span> nm and above.</p>
+
+      <h4>7. Light</h4>
+      <p>Light is constant for the exposure time. I<sub>UVB</sub> is the lamp setting, taken as the irradiance at the sample. I<sub>PAR</sub> is the visible-light setting, 0 unless you change it: every run in the paper has none, so photoreactivation is off. The Control has I<sub>UVB</sub> = 0 and the same visible light.</p>
+
+      <h3>Assumptions</h3>
+      <ul class="refs">
+        <li>The step in the weighting function and the switches g and h are modelling assumptions taken from the thesis data, not derived mechanisms.</li>
+        <li>Each filter stands for one wavelength, its nominal one. The model does not use a filter&rsquo;s bandwidth or transmission.</li>
+        <li>The thesis did not report the irradiance at the sample. The fit assumed 2.0 W/m&sup2;; the fitted UV-loss constants scale inversely with that choice.</li>
+        <li>Growth is exponential: nutrients, cell density and temperature are not modelled.</li>
+        <li>The simulated FT-IR and mass spectra are illustrations built from the final protein, lipid and carbohydrate levels as fixed peaks. They are not measured and are not results of the paper.</li>
+        <li>Results are shown with P between 0 and 1 and the other quantities at 0 or above.</li>
+      </ul>
+
+      <h3>Parameters</h3>
+      <p>The values every page uses. The six fitted values were estimated by least squares from the thesis FT-IR values after 60 minutes; the others were set.</p>
+      <div class="table-wrap"><table class="plain">
+        <thead><tr><th>Parameter</th><th>Symbol</th><th>Value</th><th>Unit</th><th>Source</th></tr></thead>
+        <tbody id="paramRows"></tbody>
+      </table></div>
+
+      <h3>Filters</h3>
+      <p>The interference filters of the thesis experiments [3], and the WG280 cut-off filter of the <em>Nostoc</em> experiment [4], which is treated as 280 nm.</p>
+      <div class="table-wrap"><table class="plain filters">
+        <thead><tr><th>Filter</th><th>Type</th><th>Nominal wavelength</th><th>Centre (nm)</th><th>Bandwidth at 50% (nm)</th><th>Peak transmission (%)</th></tr></thead>
+        <tbody id="filterRows"></tbody>
+      </table></div>
+
+      <h3>How the numbers are computed</h3>
+      <p>The model runs in your browser; nothing is sent to a server. The paper&rsquo;s tables and figures were produced by the same equations in Python (SciPy [18]), and the code repository holds the script that regenerates them. Automated tests hold the two implementations to the same values and to the paper&rsquo;s Table 4 as printed.</p>
+
+      <h3>FT-IR bands</h3>
+      <div class="table-wrap"><table class="plain">
+        <thead><tr><th>Peak in the simulated spectra (cm<sup>-1</sup>)</th><th>Assignment</th><th>Component</th><th>Thesis band (cm<sup>-1</sup>)</th></tr></thead>
+        <tbody>
+          <tr><td>2925, 2850</td><td>C-H stretching (methylene)</td><td>Lipids</td><td data-band="lipid"></td></tr>
+          <tr><td>1740</td><td>C=O stretching (esters)</td><td>Lipids</td><td data-band="phospholipid"></td></tr>
+          <tr><td>1650</td><td>Amide I (C=O stretching)</td><td>Proteins</td><td data-band="amide_1"></td></tr>
+          <tr><td>1545</td><td>Amide II (N-H bending, C-N stretching)</td><td>Proteins</td><td data-band="amide_2"></td></tr>
+          <tr><td>1050, 1020</td><td>C-O-C stretching (polysaccharides)</td><td>Carbohydrates</td><td data-band="carbohydrate"></td></tr>
+        </tbody>
+      </table></div>
+      <p class="hint">The thesis bands are the ranges the measured spectra were read over, shaded on every FT-IR chart. The thesis also measured <span data-band="amide_a"></span> and <span data-band="nucleic_acid"></span>; the simulated spectra have no peaks there.</p>
+
+      <h3>Laboratory setup</h3>
+      <div class="photos">
+        <span class="turned"><img src="static/photos/lab.jpg" alt="Biosolar Lab" width="1280" height="960" loading="lazy"></span>
+        <img src="static/photos/equipment.jpg" alt="Lab Equipment" width="1280" height="960" loading="lazy">
+      </div>
+      <p class="hint">Biosolar Laboratory where the UV-B exposure experiments were conducted. FTIR measurements performed using JASCO FT-IR spectrometer.</p>
+
+      <h3>How to cite</h3>
+      <p>If you use this simulation, cite the paper and the archived version of the code.</p>
+      <ul class="refs">
+        <li id="citePaper"><strong>Paper.</strong> El-Sayed, A. A., et al. Wavelength-dependent effects of UV-B radiation on microalgae: computational modeling, multi-scenario analysis, and application to protective compound synthesis. Manuscript in preparation; the journal reference will be added on publication.</li>
+        <li id="citeCode"><strong>Code and data.</strong> UV-B Microalgae Simulation, version <span data-version></span>. The DOI will be added when this version is archived.</li>
+      </ul>
+      <p class="hint">Model, thesis data and manuscript: Ayman A. El-Sayed. Software and site: Sohayb Mohamed and Youssef Ramadan.</p>
+
+      <h3>References</h3>
+      <p class="hint">Numbered as in the paper&rsquo;s reference list.</p>
+      <ul class="refs">
+        <li>[3] El-Sayed, A. A. (2007). Effects of solar radiation on some phytoplankton (Ph.D. thesis in Biophysics). Biophysics Department, Faculty of Science, Cairo University, Giza, Egypt.</li>
+        <li>[4] Elsayed, A. A., Shafaa, M. W., Rizk, R. A., &amp; Ibrahim, A. M. (2015). Production of sunscreen mycosporine-like amino acids (MAAs) from Egyptian isolate of <em>Nostoc commune</em> using UV radiation. <em>Romanian Journal of Biophysics</em>, 25(4), 267&ndash;278.</li>
+        <li>[8] Han, B.-P., Virtanen, M., Koponen, J., &amp; Stra&scaron;kraba, M. (2000). Effect of photoinhibition on algal photosynthesis: a dynamic model. <em>Journal of Plankton Research</em>, 22(5), 865&ndash;885. <a href="https://doi.org/10.1093/plankt/22.5.865" target="_blank" rel="noopener">doi:10.1093/plankt/22.5.865</a></li>
+        <li>[10] Sinha, R. P., &amp; H&auml;der, D.-P. (2002). UV-induced DNA damage and repair: a review. <em>Photochemical &amp; Photobiological Sciences</em>, 1, 225&ndash;236. <a href="https://doi.org/10.1039/B201230H" target="_blank" rel="noopener">doi:10.1039/B201230H</a></li>
+        <li>[14] Cullen, J. J., &amp; Neale, P. J. (1994). Ultraviolet radiation, ozone depletion, and marine photosynthesis. <em>Photosynthesis Research</em>, 39, 303&ndash;320. <a href="https://doi.org/10.1007/BF00014589" target="_blank" rel="noopener">doi:10.1007/BF00014589</a></li>
+        <li>[17] Mayers, J. J., Flynn, K. J., &amp; Shields, R. J. (2013). Rapid determination of bulk microalgal biochemical composition by Fourier-transform infrared spectroscopy. <em>Bioresource Technology</em>, 148, 215&ndash;220. <a href="https://doi.org/10.1016/j.biortech.2013.08.133" target="_blank" rel="noopener">doi:10.1016/j.biortech.2013.08.133</a></li>
+        <li>[18] Virtanen, P., Gommers, R., Oliphant, T. E., et al. (2020). SciPy 1.0: fundamental algorithms for scientific computing in Python. <em>Nature Methods</em>, 17, 261&ndash;272. <a href="https://doi.org/10.1038/s41592-019-0686-2" target="_blank" rel="noopener">doi:10.1038/s41592-019-0686-2</a></li>
+      </ul>
+      <p class="hint">Simulation version <span data-version></span>.</p>
+    </div>
+</template>
+
+<div id="toast" class="toast" role="status"></div>
+<script type="module" src="static/js/main.js"></script>
+</body>
+</html>
