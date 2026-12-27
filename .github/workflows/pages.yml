@@ -43,7 +43,9 @@ jobs:
 
   deploy:
     needs: test
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    # Only the public repository publishes: Pages cannot serve a private
+    # repository on the free plan, and a fork must not publish this site.
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && github.repository == 'uvb-microalgae/simulation'
     runs-on: ubuntu-latest
     # One deployment at a time; a newer push waits for the one before it.
     concurrency:

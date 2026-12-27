@@ -1,4 +1,4 @@
-"""The GitHub workflows: every action pinned to a commit, and the Hugging Face copy kept from breaking the Space."""
+"""The GitHub workflows: every action pinned to a commit, the Hugging Face copy kept from breaking the Space, and the site published only from the public repository."""
 import re
 import unittest
 from pathlib import Path
@@ -25,6 +25,14 @@ class Workflows(unittest.TestCase):
         self.assertIn('test -f Dockerfile', text)
         guard = text.index('test -f Dockerfile')
         self.assertLess(guard, text.index('huggingface/hub-sync@'))
+
+    def test_site_is_published_only_from_the_public_repository(self):
+        # Pages cannot serve a private repository on the free plan, so a push to main here would fail the deploy.
+        text = (WORKFLOWS / 'pages.yml').read_text(encoding='utf-8')
+        deploy = text.split('\n  deploy:\n', 1)[1]
+        condition = re.search(r'^    if: (.+)$', deploy, re.M).group(1)
+        self.assertIn("github.repository == 'uvb-microalgae/simulation'", condition)
+        self.assertIn("github.ref == 'refs/heads/main'", condition)
 
 
 if __name__ == '__main__':
