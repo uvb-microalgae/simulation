@@ -1,0 +1,26 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite the paper and this archived release."
+type: software
+title: "UV-B Microalgae Simulation"
+version: 1.0.0
+abstract: >-
+  The model of the manuscript "Wavelength-Dependent Effects of UV-B Radiation on Microalgae:
+  Computational Modeling, Multi-Scenario Analysis, and Application to Protective Compound
+  Synthesis": six ordinary differential equations for photosystem II, DNA damage, growth and
+  cell composition under UV-B, the script that regenerates the manuscript's tables and figures,
+  and a web page that runs the model in the browser.
+authors:
+  - family-names: El-Sayed
+    given-names: Ayman A.
+    affiliation: "National Research Institute of Astronomy and Geophysics (NRIAG), Egypt"
+  - family-names: Mohamed
+    given-names: Sohaib
+  - family-names: Ramadan
+    given-names: Youssef
+keywords:
+  - UV-B radiation
+  - microalgae
+  - photosystem II
+  - DNA damage
+  - FT-IR
+  - simulation
