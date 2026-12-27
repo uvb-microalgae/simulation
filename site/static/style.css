@@ -349,11 +349,6 @@ dialog::backdrop { background: rgb(23 41 59 / .45); }
 .page-card table.plain th, .page-card table.plain td { text-align: center; }
 .page-card table.plain th:first-child, .page-card table.plain td:first-child { text-align: left; }
 .plain.filters td:first-child { white-space: nowrap; }
-.photos { display: grid; grid-template-columns: 9fr 16fr; gap: 12px; }
-.photos img { width: 100%; height: auto; aspect-ratio: 4 / 3; object-fit: cover; border-radius: var(--radius); background: var(--wash); }
-/* The lab photo was stored on its side. */
-.turned { position: relative; display: block; aspect-ratio: 3 / 4; overflow: hidden; border-radius: var(--radius); }
-.turned img { position: absolute; top: 50%; left: 50%; width: 133.34%; height: 75%; transform: translate(-50%, -50%) rotate(90deg); }
 .refs { padding-left: 18px; display: grid; gap: 8px; }
 .refs a { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
 

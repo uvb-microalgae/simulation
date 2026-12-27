@@ -187,9 +187,14 @@ class Site(unittest.TestCase):
         nav = self.page.locator('header nav').text_content()
         self.assertNotIn('Growth', nav)
         self.assertEqual(self.page.get_by_text('Sign out').count(), 0)
-        for image in self.page.locator('.photos img').all():
-            image.scroll_into_view_if_needed()
-            self.page.wait_for_function('image => image.complete && image.naturalWidth > 0', arg=image.element_handle())
+
+    def test_lab_photos_are_not_on_the_page(self):
+        # The laboratory photos wait for the first author's permission to publish them.
+        self.open('sources')
+        self.page.locator('.docs').scroll_into_view_if_needed()
+        self.assertEqual(self.page.locator('img[src*="photos/"]').count(), 0)
+        self.assertNotIn('Laboratory setup', self.page.locator('body').text_content())
+        self.assertEqual([url for url in self.requests if 'photos/' in url], [])
 
     def test_simulated_spectra_are_labelled(self):
         self.open('experiment')
