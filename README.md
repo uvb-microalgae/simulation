@@ -76,7 +76,7 @@ Please cite both the paper and the archived release of this code.
 
 ## Credits
 
-Model, thesis experiments and manuscript: Ayman A. El-Sayed. Software, checking the program against the thesis data and the manuscript, and deployment: Sohaib Mohamed. Web interface: Youssef Ramadan.
+Model, thesis experiments and manuscript: Ayman A. El-Sayed. Software, data curation, checking the program against the thesis data and the manuscript, and deployment: Sohaib Mohamed. Software, testing, and design and construction of the website: Youssef Ramadan.
 
 Sohaib Mohamed and Youssef Ramadan developed and debugged the program from the model and equations designed by Ayman A. El-Sayed, wrote the JavaScript code that runs it in the browser and the tests, and built the website, using Claude Code (Anthropic) as a coding assistant. Sohaib Mohamed checked the program's output against the thesis data and the manuscript, and the tests check it against the manuscript's tables.
 
