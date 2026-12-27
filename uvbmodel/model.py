@@ -6,14 +6,18 @@ site/static/params.json, which tools/write_golden.py writes from here.
 
 Time is in hours, UV-B irradiance in W/m2 at the sample, visible light in umol/m2/s.
 """
+import json
 from pathlib import Path
 
 import numpy as np
 from scipy.integrate import solve_ivp
 
-DATA_DIR = Path(__file__).resolve().parent.parent / 'data'
+ROOT = Path(__file__).resolve().parent.parent
+DATA_DIR = ROOT / 'data'
+FIT_FILE = ROOT / 'paper' / 'out' / 'fit.json'
 
-# Table 2. The six fitted values (kuv_*, kstress_*) are the printed ones until paper/out/fit.json exists.
+# Table 2. The six fitted values (kuv_*, kstress_*) are written here as the table prints them;
+# paper/out/fit.json, which paper/reproduce.py writes, replaces them with the fit's own digits.
 PARAMS = {
     'mu_max': 0.05,           # maximum specific growth rate, 1/h
     'kd_p': 3.6e-3,           # PSII damage rate constant, m2 s / umol / h
@@ -34,6 +38,9 @@ PARAMS = {
     'kloss_prot': 0.005, 'kloss_lip': 0.0, 'kloss_carb': 0.002,          # basal turnover, 1/h
     'p0': 1.0, 'd0': 0.0, 'b0': 1.0, 'prot0': 0.5, 'lip0': 0.2, 'carb0': 0.3,  # initial state
 }
+
+if FIT_FILE.exists():
+    PARAMS.update(json.loads(FIT_FILE.read_text(encoding='utf-8'))['values'])
 
 COMPONENTS = ('prot', 'lip', 'carb')
 STATE = ('P', 'D', 'B', 'C_prot', 'C_lip', 'C_carb')
@@ -145,7 +152,7 @@ def printed(value, kind):
     if kind == 'dna':
         return '<0.1' if 0 < value < 0.1 else f'{value:.1f}'
     if kind == 'change':
-        rounded = round(value, 1)
-        text = f'{abs(rounded):.0f}' if abs(rounded) >= 100 else f'{abs(rounded):.1f}'
-        return (MINUS if rounded < 0 else '+') + text
+        # Rounded once, from the value itself: 99.95 and above print without a decimal.
+        text = f'{abs(value):.0f}' if abs(value) >= 99.95 else f'{abs(value):.1f}'
+        return (MINUS if value < 0 else '+') + text
     raise ValueError(f'unknown kind: {kind}')

@@ -71,25 +71,26 @@ class Table4(unittest.TestCase):
         for run_id, printed in TABLE4.items():
             for key, text in zip(keys, printed):
                 want, got = number(text), self.got[run_id][key]
-                if key in ('psii_inhibition', 'dna_damage'):
-                    tolerance = 0.05  # half a unit of the last printed digit
-                elif run_id in ('6a', '6b', '6c', '6d'):
-                    tolerance = 0.003 * abs(want)  # interim: Table 2 prints the fitted values to three digits
-                else:
-                    tolerance = 0.1  # interim, same reason
+                tolerance = 0.05 if '.' in text else 0.5  # half a unit of the last printed digit
                 self.assertLessEqual(abs(got - want), tolerance + 1e-9, f'run {run_id} {key}: {got} against printed {text}')
 
     def test_table4_as_printed(self):
+        kinds = (('psii_inhibition', 'psii'), ('dna_damage', 'dna'), ('protein_change', 'change'),
+                 ('lipid_change', 'change'), ('carb_change', 'change'))
         for run_id, printed in TABLE4.items():
-            s = self.got[run_id]
-            self.assertEqual(M.printed(s['psii_inhibition'], 'psii'), printed[0], f'run {run_id} PSII')
-            self.assertEqual(M.printed(s['dna_damage'], 'dna'), printed[1], f'run {run_id} DNA')
+            got = tuple(M.printed(self.got[run_id][key], kind) for key, kind in kinds)
+            self.assertEqual(got, printed, f'run {run_id}')
 
     def test_printed_change_follows_the_table(self):
         self.assertEqual(M.printed(-99.99, 'change'), MINUS + '100')
         self.assertEqual(M.printed(-99.56, 'change'), MINUS + '99.6')
         self.assertEqual(M.printed(1370.6, 'change'), '+1371')
         self.assertEqual(M.printed(27.83, 'change'), '+27.8')
+        self.assertEqual(M.printed(-99.98, 'change'), MINUS + '100')
+
+    def test_printed_change_rounds_once(self):
+        # 2436.5127 is +2437. Rounding to one decimal first and then to none would give +2436.
+        self.assertEqual(M.printed(2436.5127, 'change'), '+2437')
 
     def test_dna_rises_with_time(self):
         self.assertLess(self.got['4']['dna_damage'], self.got['1']['dna_damage'])

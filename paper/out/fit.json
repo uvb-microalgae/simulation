@@ -1,0 +1,47 @@
+{
+  "values": {
+    "kuv_prot": 0.265574,
+    "kuv_lip": 0.314604,
+    "kuv_carb": 0.239267,
+    "kstress_prot": 0.389191,
+    "kstress_lip": 0.098784,
+    "kstress_carb": 0.334196
+  },
+  "relative_standard_errors": {
+    "kuv_prot": 0.08089,
+    "kuv_lip": 0.08692,
+    "kuv_carb": 0.07843,
+    "kstress_prot": 0.01452,
+    "kstress_lip": 0.02283,
+    "kstress_carb": 0.01013
+  },
+  "n_values": 21,
+  "assumed_irradiance_w_m2": 2.0,
+  "method": "scipy.optimize.least_squares, trust-region reflective, parameters on a log scale, residual = model minus measured relative band value, the values at 60 minutes",
+  "rmse": {
+    "15": {
+      "n": 20,
+      "rmse": [
+        1.61671,
+        1.10505,
+        2.0385
+      ]
+    },
+    "30": {
+      "n": 17,
+      "rmse": [
+        1.1857,
+        0.562288,
+        1.59648
+      ]
+    },
+    "60": {
+      "n": 21,
+      "rmse": [
+        0.0254469,
+        0.028745,
+        0.0155045
+      ]
+    }
+  }
+}
