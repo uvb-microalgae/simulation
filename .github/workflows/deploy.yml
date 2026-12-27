@@ -2,9 +2,11 @@ name: Deploy to Hugging Face Space
 
 # Every push to main is mirrored to the Hugging Face Space, which then
 # rebuilds the Docker image and restarts the app.
+#
+# Manual only for now: the server and its Dockerfile are gone, so a copy pushed
+# to the Space (a Docker Space) would fail to build. Whether the Space becomes a
+# static copy of site/ or is retired is decided separately.
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 # One deploy at a time; a second push waits for the first to finish.

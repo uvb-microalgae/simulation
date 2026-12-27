@@ -1,64 +1,85 @@
----
-title: UV-B Microalgae Simulation
-emoji: 🔬
-colorFrom: blue
-colorTo: green
-sdk: docker
-app_port: 7860
-pinned: false
----
+# UV-B Microalgae Simulation
 
-# UV-B Radiation Effects on Microalgae — Interactive Simulation
+The model from the manuscript *Wavelength-Dependent Effects of UV-B Radiation on Microalgae: Computational Modeling, Multi-Scenario Analysis, and Application to Protective Compound Synthesis* (El-Sayed et al., in preparation). The repository holds the model, the script that regenerates the manuscript's tables and figures, and a web page that runs the model in the browser.
 
-An interactive web application for simulating the effects of UV-B radiation on microalgae growth, photosynthetic capacity, DNA integrity, and cellular composition.
+The web page's address and the DOI of the archived release will be added here when they exist.
 
-## Features
+## Contents
 
-- **Experiment** — Set the lamp (up to 100 W/m² of UV-B at the sample), pick any of 14 filters and an exposure time (up to 72 h). Results update as you change them, always next to a no-UV control. Tabs: Overview, Simulation, FT-IR Analysis, Mass Spectrometry, Report
-- **Scenarios** — Reproduce Elsayed et al. (2015): the paper's WG280 runs at 0.9 W/m² for 4, 8 and 16 h and its control, plus four variations marked as not in the paper, side by side with your own experiment
-- **Growth over days** — The multi-day model with all 19 parameters, five presets, Single Run / Compare (current sliders against a preset)
-- **Measured data** — FT-IR band readings and the full spectra from the thesis: pick up to three, or show all 28
-- **Model and sources** — The model's equations as the code solves them, its assumptions, all parameters, filters, FT-IR bands, the laboratory, references and the paper
-- **Export** — CSV files on every page (named with the settings and date, and carrying the settings in their columns), and a PNG or SVG of every chart
+| Path | What it holds |
+|---|---|
+| `uvbmodel/` | The model in Python: six ordinary differential equations, the parameter values of the manuscript's Table 2, and the ten runs of its Table 4. This is the reference version. |
+| `paper/reproduce.py` | Fits the six composition parameters to the thesis data and writes Tables 3 and 4, the held-out errors and Figures 1 to 3 to `paper/out/`. |
+| `site/` | The web page: HTML, CSS and JavaScript with no build step and no server. `site/static/js/model.js` is the model in JavaScript. |
+| `site/data/` | The thesis FT-IR data used by the fit and by the page's Measured data tab. |
+| `tools/write_golden.py` | Writes the page's parameters (`site/static/params.json`) and the values the JavaScript tests expect (`tests/golden.json`, `tests/golden_spectra.json`) from the Python model. |
+| `tests/` | Python tests of the model against the manuscript's tables, JavaScript tests (`tests/js/`) of the JavaScript model against the Python one, and browser tests of the page (`tests/browser/`). |
 
-## Front end
-
-Plain HTML, CSS and JavaScript modules with no build step: `templates/index.html`, `static/style.css` and `static/js/`. The charts are drawn by `static/js/chart.js`, lab runs are fetched and cached by `static/js/runs.js`, and the FT-IR bands every page shades are in `static/js/bands.js`. The paper's scenarios are the `SAYED_PRESETS` list in `app.py`.
-
-## Model
-
-The simulation solves a system of 6 coupled ODEs:
-- **PSII dynamics** — D1 protein damage/repair cycle
-- **DNA damage** — CPD formation with photoreactivation and dark repair
-- **Biomass growth** — Modified by PSII function and DNA damage
-- **Cellular components** — Protein, lipid, and carbohydrate dynamics under UV stress
-
-Based on the Kok photoinhibition model and Cullen & Neale biological weighting functions.
-
-## Running Locally
+## Open the page on your own computer
 
 ```bash
-pip install -r requirements.txt
-python app.py
+python -m http.server -d site
 ```
 
-Open http://localhost:7860
+Then open http://localhost:8000/. The model runs in the browser, and the page requests nothing from outside its own folder.
 
-The web app does not need matplotlib; only `UVBSimulation._plot_results`, which nothing in the app calls, does.
+## Regenerate the manuscript's numbers
 
-Tests: `python -m unittest discover tests` (about 6 seconds).
+With Python 3.11:
 
-The login page asks for an access key. When `ACCESS_PASSWORD` is not set, it is the default in `app.py`.
+```bash
+python -m venv .venv
+. .venv/bin/activate
+pip install -r paper/requirements.txt
+python paper/reproduce.py
+```
 
-The PDF and photos in `static/` are stored with Git LFS. Install it once before cloning (`brew install git-lfs` or your system's package, then `git lfs install`), otherwise those files arrive as small text pointers.
+The script prints the six fitted values with their standard errors, then Table 4 as the manuscript prints it. It writes `fit.json`, `table3.csv`, `table4.csv` and the three figures (`figure1.png`, `figure2.png`, `figure3.png`) into `paper/out/`. The committed files in `paper/out/` came from this command with the package versions in `paper/requirements.txt`.
 
-## Deployment
+## Tests
 
-The app runs as a Docker Space on Hugging Face: https://huggingface.co/spaces/sohaybmelgendy/uvb-microalgae-simulation
+```bash
+python -m unittest discover tests                # the model against Tables 2, 3 and 4
+node --test tests/js/                            # the JavaScript model against the Python one
+pip install playwright && playwright install chromium
+python -m unittest tests.browser.test_site       # the page in a browser
+```
 
-GitHub is the source of truth. Every push to `main` runs `.github/workflows/deploy.yml`, which copies the repo's files to the Space. The Space then rebuilds the image from the `Dockerfile` and restarts the app, which takes a few minutes.
+The browser tests serve `site/` under a sub-path, as GitHub Pages does. Set `SITE_URL` to test a deployed copy instead. Tested with Python 3.11, Node 26 and Playwright 1.66.
 
-- No Hugging Face token is stored in GitHub. The Space's Settings > Trusted Publishers lists this GitHub repo, the `main` branch and `deploy.yml`. Each run proves it is that workflow and gets a token that lasts an hour and can write only to the Space. If the repo, the branch or the workflow file is renamed, update that entry or deploys fail.
-- The app reads two secrets that are set in the Space's settings, not in this repo: `ACCESS_PASSWORD` (the access key for the login page) and `FLASK_SECRET` (signs the session cookies).
-- Do not commit to the Space directly. The next deploy replaces the Space's files with what is on `main` and deletes files that are not in this repo.
-- The Space's history shows one "Sync from ..." commit per deploy, not the commits from GitHub.
+## Changing the model
+
+The Python model is the reference. After changing anything in `uvbmodel/`:
+
+1. Run `python paper/reproduce.py` if the change can move the fit or the tables.
+2. Run `python tools/write_golden.py` to rewrite the page's parameters and the expected values.
+3. Run the three test commands above.
+
+The JavaScript model reads every constant from `site/static/params.json`, so a new parameter value needs no JavaScript edit. A change to the equations has to be made in `site/static/js/model.js` as well; the JavaScript tests fail until it is.
+
+## Data
+
+All three files come from the Ph.D. thesis of A. A. El-Sayed (Cairo University, 2007): FT-IR measurements on *Chlorella kessleri* exposed to UV-B through seven interference filters (280 to 420 nm) for 15, 30 and 60 minutes.
+
+- `site/data/thesis_ftir_raw_data.csv`: band readings for each sample and the control, with the ratios between bands.
+- `site/data/thesis_calibration_targets.csv`: protein, lipid and carbohydrate relative to the control, for each wavelength and time. The fit uses the 21 values at 60 minutes; the 37 values at 15 and 30 minutes are held out.
+- `site/data/real_ftir_spectra.json`: the measured spectra drawn on the Measured data tab.
+
+## How to cite
+
+Please cite both the paper and the archived release of this code.
+
+- El-Sayed, A. A., et al. Wavelength-dependent effects of UV-B radiation on microalgae: computational modeling, multi-scenario analysis, and application to protective compound synthesis. Manuscript in preparation.
+- UV-B Microalgae Simulation, version 1.0.0. The DOI will be added when this version is archived.
+
+`CITATION.cff` holds the same information for citation tools.
+
+## Credits
+
+Model, thesis experiments and manuscript: Ayman A. El-Sayed. Software, checking the program against the thesis data and the manuscript, and deployment: Sohaib Mohamed. Web interface: Youssef Ramadan.
+
+Sohaib Mohamed and Youssef Ramadan developed and debugged the program from the model and equations designed by Ayman A. El-Sayed, wrote the JavaScript code that runs it in the browser and the tests, and built the website, using Claude Code (Anthropic) as a coding assistant. Sohaib Mohamed checked the program's output against the thesis data and the manuscript, and the tests check it against the manuscript's tables.
+
+## Licence
+
+To be chosen by the authors before the repository is made public. The font in `site/static/fonts/` is Archivo, under the SIL Open Font License (`site/static/fonts/OFL.txt`).

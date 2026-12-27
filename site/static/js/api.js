@@ -1,6 +1,6 @@
 // What the pages ask for, answered in the browser. These were the routes of a server; the pages still name them
 // by their old paths, and nothing is sent anywhere: the model runs here.
-// It touches no page element, so Node can import it; tests/js/api.test.mjs holds it to the server's old answers.
+// It touches no page element, so Node can import it; tests/js/api.test.mjs holds it to the answers of the server it replaced.
 import {createModel, printed} from './model.js';
 import {createSpectra} from './spectra.js';
 

@@ -1,8 +1,8 @@
-// What the pages ask for, answered in the browser. Ported from the server's tests (tests/test_app.py),
-// without the sign-in tests: there is no server and no sign-in any more.
+// What the pages ask for, answered in the browser. Ported from the tests of the server this site replaced,
+// without its sign-in tests: there is no server and no sign-in any more.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync, existsSync} from 'node:fs';
+import {readFileSync} from 'node:fs';
 import {readFile} from 'node:fs/promises';
 import {createApi} from '../../site/static/js/api.js';
 
@@ -10,8 +10,8 @@ const root = new URL('../../', import.meta.url);
 const read = path => JSON.parse(readFileSync(new URL(path, root), 'utf8'));
 const doc = read('site/static/params.json');
 const paper = read('tests/paper_tables.json');
-// The site's files are served from site/; until the data moves there it is read from the project folder.
-const loadText = path => readFile(new URL((existsSync(new URL('site/' + path, root)) ? 'site/' : '') + path, root), 'utf8');
+// Paths as the site asks for them, relative to site/.
+const loadText = path => readFile(new URL('site/' + path, root), 'utf8');
 const {call} = createApi({params: doc, loadText});
 const post = body => call('/api/experiment', body);
 const refused = async (body, message) => assert.rejects(post(body), error => {

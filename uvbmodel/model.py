@@ -13,7 +13,7 @@ import numpy as np
 from scipy.integrate import solve_ivp
 
 ROOT = Path(__file__).resolve().parent.parent
-DATA_DIR = ROOT / 'data'
+DATA_DIR = ROOT / 'site' / 'data'  # the thesis data, served by the site as it is
 FIT_FILE = ROOT / 'paper' / 'out' / 'fit.json'
 
 # Table 2. The six fitted values (kuv_*, kstress_*) are written here as the table prints them;
