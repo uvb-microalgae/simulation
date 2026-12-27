@@ -1,0 +1,70 @@
+name: Test and publish the site
+
+# Every push and pull request runs the three test suites. A push to main that
+# passes them publishes the site/ folder on GitHub Pages.
+#
+# Each action is pinned to the commit behind the release named beside it: a tag
+# can be moved to different code, a commit cannot. To upgrade, replace the hash
+# with the new release's commit and update the comment.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: paper/requirements.txt
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26'
+      - name: Install the Python packages and a headless browser
+        run: |
+          pip install -r paper/requirements.txt playwright==1.66.1
+          python -m playwright install --with-deps --only-shell chromium
+      - name: Python tests (the model against the manuscript's tables)
+        run: python -m unittest discover tests -v
+      - name: JavaScript tests (the JavaScript model against the Python one)
+        run: node --test tests/js/
+      - name: Browser tests (the pages)
+        run: python -m unittest tests.browser.test_site -v
+
+  deploy:
+    needs: test
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    # One deployment at a time; a newer push waits for the one before it.
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      pages: write
+      # Lets the deployment prove to GitHub Pages which repository and workflow it
+      # comes from. No token is stored for it.
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: site
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
