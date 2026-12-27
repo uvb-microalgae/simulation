@@ -199,6 +199,17 @@ class Site(unittest.TestCase):
         self.assertIn('not a measurement and not a result of the paper', self.page.locator('.panel').text_content())
         self.assertNotIn('Predicted', self.page.locator('body').text_content())
 
+    def test_dna_damage_is_in_the_papers_units(self):
+        # The manuscript gives D in arbitrary units; it names CPDs only as a measurement for later work.
+        self.open('experiment')
+        self.experiment_rows()
+        self.page.get_by_role('button', name='Simulation').click()
+        self.page.wait_for_function("document.body.textContent.includes('DNA Damage Accumulation')")
+        text = self.page.locator('.panel').text_content()
+        self.assertIn('DNA damage (units)', text)
+        self.assertNotIn('CPD', text)
+        self.assertNotIn('pyrimidine', text)
+
     def test_table_labels_fit(self):
         self.open('scenarios')
         self.scenario_columns()

@@ -50,8 +50,8 @@ export function labSetup({filters, max_lamp_irradiance: maxLamp, max_exposure_mi
 export const CURVES = [
     ['P', 'PSII', 'sun', {title: 'Photosystem II Function (PSII)', yLabel: 'Functional PSII Fraction', yDomain: [0, 1.05],
       caption: 'The fraction of working photosynthesis machinery (PSII) over time. 1.0 = fully functional, 0.0 = completely damaged. Each filter is a separate line; the dashed black line is the Control (no UV).'}],
-    ['D', 'DNA Damage', 'exclamation-triangle', {title: 'DNA Damage Accumulation', yLabel: 'Damage Level (CPDs)',
-      caption: 'Cumulative DNA damage (cyclobutane pyrimidine dimers). Higher = more damage. The Control stays at zero. Damage is far lower at 290 nm and above, where the weighting function steps down.'}],
+    ['D', 'DNA Damage', 'exclamation-triangle', {title: 'DNA Damage Accumulation', yLabel: 'DNA damage (units)',
+      caption: 'Accumulated DNA damage, in the model’s arbitrary units. Higher = more damage. The Control stays at zero. Damage is far lower at 290 nm and above, where the weighting function steps down.'}],
     ['B', 'Biomass', 'tree', {title: 'Microalgae Growth (Biomass)', yLabel: 'Biomass (relative)',
       caption: 'How much the algae population grew over the experiment. Control grows fastest; UV exposure suppresses growth.'}],
     ['cells', 'Cellular Components', 'hexagon', {title: 'Cellular Components', yLabel: 'Concentration', key: true,

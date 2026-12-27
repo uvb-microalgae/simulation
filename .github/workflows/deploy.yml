@@ -1,7 +1,7 @@
 name: Deploy to Hugging Face Space
 
-# Every push to main is mirrored to the Hugging Face Space, which then
-# rebuilds the Docker image and restarts the app.
+# Copies this repository to the Hugging Face Space, which then rebuilds the
+# Docker image and restarts the app.
 #
 # Manual only for now: the server and its Dockerfile are gone, so a copy pushed
 # to the Space (a Docker Space) would fail to build. Whether the Space becomes a
@@ -27,9 +27,15 @@ jobs:
       # a token that lasts an hour and can write only to the Space.
       id-token: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          lfs: true # upload the real PDF and photos, not their Git LFS pointers
+          persist-credentials: false
+
+      # The Space builds a Docker image. A copy without a Dockerfile would fail
+      # to build and take the running app down, so stop here instead.
+      - name: Stop if there is no Dockerfile
+        run: |
+          test -f Dockerfile || { echo "No Dockerfile: the Docker Space cannot build this copy."; exit 1; }
 
       # Uploads the files over HTTP, so the Space gets one "Sync from ..."
       # commit per deploy, not GitHub's commits. Files that are not in this
