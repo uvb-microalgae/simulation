@@ -32,6 +32,24 @@ class CreditsTest(unittest.TestCase):
         self.assertIn('design and construction of the website: Youssef Ramadan.', youssef)
         self.assertNotIn('interface', credits)
 
+    def test_readme_describes_the_program_and_website_as_they_are(self):
+        text = (ROOT / 'README.md').read_text(encoding='utf-8')
+        credits = text.split('## Credits', 1)[1].split('\n## ', 1)[0].lower()
+        for history in (r'first version', r'\bpresent\b', r'keeps the design'):
+            self.assertNotRegex(credits, history)
+
+    def test_readme_names_the_developers_as_the_ones_who_did_the_work(self):
+        text = (ROOT / 'README.md').read_text(encoding='utf-8')
+        credits = text.split('## Credits', 1)[1].split('\n## ', 1)[0]
+        self.assertIn('Sohaib Mohamed and Youssef Ramadan developed and debugged the program', credits)
+        self.assertIn('as a coding assistant', credits)
+        self.assertNotRegex(credits, r'used an AI coding assistant[^.]* to review')
+
+    def test_readme_does_not_credit_code_generated_before_the_program(self):
+        text = (ROOT / 'README.md').read_text(encoding='utf-8')
+        credits = text.split('## Credits', 1)[1].split('\n## ', 1)[0]
+        self.assertNotIn('AI tool', credits)
+
 
 if __name__ == '__main__':
     unittest.main()
