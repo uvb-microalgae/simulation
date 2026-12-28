@@ -32,6 +32,16 @@ class Metadata(unittest.TestCase):
         self.assertEqual(json.loads(read(os.path.join('site', 'static', 'params.json')))['version'], version)
         self.assertIn(f'version {version}', read('README.md'))
 
+    def test_the_archive_doi_is_the_same_everywhere(self):
+        # The DOI is reserved on Zenodo before the release is published, so the paper can carry it from the start.
+        found = re.search(r'(?m)^doi: "?(10\.5281/zenodo\.\d+)"?$', read('CITATION.cff'))
+        self.assertIsNotNone(found, 'CITATION.cff has no Zenodo DOI')
+        for path in ('README.md', os.path.join('site', 'index.html')):
+            with self.subTest(path=path):
+                text = read(path)
+                self.assertIn(f'https://doi.org/{found.group(1)}', text)
+                self.assertNotRegex(text, r'DOI[^.]*will be added')
+
 
 if __name__ == '__main__':
     unittest.main()

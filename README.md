@@ -2,7 +2,7 @@
 
 The model from the manuscript *Wavelength-Dependent Effects of UV-B Radiation on Microalgae: Computational Modelling, Multi-Scenario Analysis, and Application to Protective Compound Synthesis* (El-Sayed et al., in preparation). The repository holds the model, the script that regenerates the manuscript's tables and figures, and a web page that runs the model in the browser.
 
-The page will be at https://uvb-microalgae.github.io/simulation/ and the code at https://github.com/uvb-microalgae/simulation. The DOI of the archived release will be added when it exists.
+The page is at https://uvb-microalgae.github.io/simulation/ and the code at https://github.com/uvb-microalgae/simulation. Version 1.0.0 is archived on Zenodo at https://doi.org/10.5281/zenodo.25709721.
 
 ## Contents
 
@@ -94,7 +94,7 @@ The model has the manuscript's limits (its section 5.8):
 Please cite both the paper and the archived release of this code.
 
 - El-Sayed, A. A., et al. Wavelength-dependent effects of UV-B radiation on microalgae: computational modelling, multi-scenario analysis, and application to protective compound synthesis. Manuscript in preparation.
-- UV-B Microalgae Simulation, version 1.0.0. The DOI will be added when this version is archived.
+- UV-B Microalgae Simulation, version 1.0.0. Zenodo. https://doi.org/10.5281/zenodo.25709721
 
 `CITATION.cff` holds the same information for citation tools.
 
