@@ -110,4 +110,4 @@ Report a problem with the code or the page as an issue at https://github.com/uvb
 
 ## Licence
 
-To be chosen by the authors before the repository is made public. The font in `site/static/fonts/` is Archivo, under the SIL Open Font License (`site/static/fonts/OFL.txt`).
+The code is under the MIT licence (`LICENSE`), copyright Sohaib Mohamed and Youssef Ramadan. The thesis FT-IR values in `site/data/` come from the Ph.D. thesis of Ayman A. El-Sayed (Cairo University, 2007) and are not covered by that licence: ask him before reusing them. The font in `site/static/fonts/` is Archivo, under the SIL Open Font License (`site/static/fonts/OFL.txt`).
