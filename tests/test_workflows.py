@@ -1,4 +1,4 @@
-"""The GitHub workflows: every action pinned to a commit, the Hugging Face copy kept from breaking the Space, and the site published only from the public repository."""
+"""The GitHub workflows: every action pinned to a commit, the site published only from the public repository, and nothing sent to the retired Hugging Face Space."""
 import re
 import unittest
 from pathlib import Path
@@ -17,14 +17,11 @@ class Workflows(unittest.TestCase):
                 with self.subTest(workflow=path.name, action=action):
                     self.assertRegex(action, r'^[\w.-]+/[\w.-]+@[0-9a-f]{40}$')
 
-    def test_space_copy_runs_only_by_hand_and_not_without_a_dockerfile(self):
-        # The Space builds a Docker image; a copy of this repository without a Dockerfile would take it down.
-        text = (WORKFLOWS / 'deploy.yml').read_text(encoding='utf-8')
-        triggers = text.split('\non:', 1)[1].split('\njobs:', 1)[0]
-        self.assertNotIn('push:', triggers)
-        self.assertIn('test -f Dockerfile', text)
-        guard = text.index('test -f Dockerfile')
-        self.assertLess(guard, text.index('huggingface/hub-sync@'))
+    def test_no_workflow_copies_the_repository_to_hugging_face(self):
+        # The site is on GitHub Pages; the old Space is private and its sign-in belonged to the deleted repository.
+        for path in sorted(WORKFLOWS.glob('*.yml')):
+            with self.subTest(workflow=path.name):
+                self.assertNotIn('huggingface', path.read_text(encoding='utf-8').lower())
 
     def test_site_is_published_only_from_the_public_repository(self):
         # Pages cannot serve a private repository on the free plan, so a push to main here would fail the deploy.
