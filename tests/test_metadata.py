@@ -32,6 +32,9 @@ class Metadata(unittest.TestCase):
         self.assertEqual(json.loads(read(os.path.join('site', 'static', 'params.json')))['version'], version)
         self.assertIn(f'version {version}', read('README.md'))
 
+    def test_the_citation_file_dates_the_release(self):
+        self.assertRegex(read('CITATION.cff'), r'(?m)^date-released: "?\d{4}-\d{2}-\d{2}"?$')
+
     def test_the_archive_doi_is_the_same_everywhere(self):
         # The DOI is reserved on Zenodo before the release is published, so the paper can carry it from the start.
         found = re.search(r'(?m)^doi: "?(10\.5281/zenodo\.\d+)"?$', read('CITATION.cff'))

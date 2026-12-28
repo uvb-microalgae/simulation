@@ -4,6 +4,7 @@ type: software
 title: "UV-B Microalgae Simulation"
 version: 1.0.0
 doi: 10.5281/zenodo.25709721
+date-released: 2026-12-28
 license: MIT
 repository-code: "https://github.com/uvb-microalgae/simulation"
 url: "https://uvb-microalgae.github.io/simulation/"
