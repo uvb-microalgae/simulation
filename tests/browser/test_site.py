@@ -230,6 +230,40 @@ class Site(unittest.TestCase):
         }).map(td => td.textContent.trim())''')
         self.assertEqual(wrapped, [], 'filter names broken over two lines')
 
+    def test_every_page_has_one_main_heading(self):
+        # A screen reader lists headings to find its way; each page names itself once, at the top level.
+        for name in ('experiment', 'scenarios', 'measured', 'sources'):
+            self.open(name)
+            shown = self.page.evaluate("() => [...document.querySelectorAll('h1')].filter(h => !h.closest('[hidden]')).map(h => h.textContent.trim())")
+            with self.subTest(page=name):
+                self.assertEqual(len(shown), 1, shown)
+
+    def test_every_table_header_cell_has_a_name(self):
+        # A screen reader announces a header cell by its text; an empty one is announced as nothing.
+        self.open('scenarios')
+        self.scenario_columns()
+        empty = self.page.evaluate('''() => [...document.querySelectorAll('th')]
+            .filter(th => !th.textContent.trim() && !th.getAttribute('aria-label')).length''')
+        self.assertEqual(empty, 0)
+
+    def test_heat_map_text_is_readable_on_every_band(self):
+        # WCAG 2.2 AA: the 12 px numbers need 4.5:1 against their cell's colour.
+        self.open('measured')
+        self.page.wait_for_selector('table.heat tbody tr')
+        band = 'select[aria-label="Band"]'
+        for value in self.page.evaluate(f"() => [...document.querySelector('{band}').options].map(o => o.value)"):
+            self.page.select_option(band, value)
+            worst = self.page.evaluate('''() => {
+                const rgb = s => s.match(/[\\d.]+/g).slice(0, 3).map(Number);
+                const lum = c => c.map(v => (v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
+                    .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+                const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+                const cells = [...document.querySelectorAll('table.heat td > *')].filter(el => el.style.background);
+                return Math.min(...cells.map(el => { const s = getComputedStyle(el); return ratio(rgb(s.color), rgb(s.backgroundColor)); }));
+            }''')
+            with self.subTest(band=value):
+                self.assertGreaterEqual(worst, 4.5)
+
     def test_no_console_errors(self):
         for name in ('experiment', 'scenarios', 'measured', 'sources'):
             self.open(name)

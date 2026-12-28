@@ -147,7 +147,7 @@ export function scenariosView(meta) {
 
     // A column still loading shows its heading at once and its numbers when they arrive.
     table.replaceChildren(h('table', {class: 'compare-table' + (rows.length > 5 ? ' many' : '')},
-      h('thead', null, h('tr', null, h('th', {scope: 'col'}),
+      h('thead', null, h('tr', null, h('th', {scope: 'col'}, h('span', {class: 'sr', text: 'Quantity'})),
         rows.map(r => h('th', {scope: 'col', 'aria-busy': r.busy ? 'true' : null}, h('div', {class: 'col-head'},
           h('span', null, h('small', null, swatch(r), h('span', {text: r.tag})), h('strong', {text: r.name})),
           h('button', {type: 'button', class: 'col-x', 'aria-label': `Remove ${r.tag}`, title: 'Remove from comparison', onclick: () => r.id === MINE ? (mine.on = false, save('compareMine', mine), draw()) : toggle(r.id)}, icon('x-lg'))))))),

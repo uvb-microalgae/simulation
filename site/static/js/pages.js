@@ -17,8 +17,8 @@ const PICK_COLORS = ['#1c5fc9', '#2fa36b', '#f47230'];
 const ALL_COLORS = ['#e11d48', '#f97316', '#eab308', '#22c55e', '#06b6d4', '#3b82f6', '#8b5cf6', '#ec4899', '#14b8a6', '#f59e0b', '#6366f1', '#84cc16', '#ef4444', '#0ea5e9',
   '#a855f7', '#d946ef', '#10b981', '#f43f5e', '#0891b2', '#7c3aed', '#64748b', '#059669', '#dc2626', '#2563eb', '#9333ea', '#c026d3', '#0d9488', '#ea580c'];
 const TITLE = 'Real FT-IR Spectra from Thesis Experiments';
-// Light to dark green, one hue: more absorbance is darker.
-const shade = f => { const a = [236, 243, 238], b = [22, 92, 58]; return `rgb(${a.map((v, i) => Math.round(v + (b[i] - v) * f)).join(',')})`; };
+// Light to dark green, one hue: more absorbance is darker. The darkest green keeps the ink-coloured numbers at 4.7:1 or more (WCAG AA asks 4.5:1).
+const shade = f => { const a = [236, 243, 238], b = [111, 155, 133]; return `rgb(${a.map((v, i) => Math.round(v + (b[i] - v) * f)).join(',')})`; };
 
 export function measuredView() {
   // Raw absorbance is the default since version 2; a choice saved before then is not carried over.
@@ -59,7 +59,7 @@ export function measuredView() {
       h('tbody', null, ORDER.map(c => h('tr', null, h('th', {scope: 'row', text: NAMES[c] || c.replace(/(\d)/, '-$1')}), TIMES.map(t => {
         const id = `${c}-${t}min`, v = value(id), has = Boolean(spectra.spectra[id]), f = ok(v) ? v / max : 0;
         const text = v == null ? '\u2014' : ok(v) ? num(v, 3) : `${num(v, 0)}?`;
-        const style = ok(v) ? `background:${shade(f)};color:${f > 0.72 ? '#fff' : INK}` : '';
+        const style = ok(v) ? `background:${shade(f)};color:${INK}` : '';
         return h('td', null, has ? h('button', {type: 'button', style: style + (colorOf[id] && !state.all ? `;--pick:${colorOf[id]}` : ''), 'aria-pressed': String(!state.all && state.picked.includes(id)),
           'aria-label': `${id}, ${text}. Show its spectrum`, title: v != null && !ok(v) ? 'Recorded as ' + v + ' in the source table, probably a typing slip' : null, onclick: () => toggle(id)}, text)
           : h('span', {style, text}));
